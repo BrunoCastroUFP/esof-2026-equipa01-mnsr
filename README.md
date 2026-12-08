@@ -116,7 +116,8 @@ esof-2026-equipa01-mnsr/
 | `src/business/acervo.py`                     | Negócio      | `ServicoAcervo` (regras do acervo) e `RepositorioObras` (a interface que a persistência cumpre)                                              |
 | `src/business/roteiros.py`                   | Negócio      | `ServicoRoteiros`: valida a duração (30, 60 ou 90 min) e seleciona o roteiro otimizado com pelo menos uma obra de destaque (US-01)           |
 | `src/business/caca_tesouro.py`               | Negócio      | `ValidadorQRCode` (os 3 cenários da US-02) e `RepositorioCacaTesouro` (a interface que a persistência cumpre)                                |
-| `src/business/validador_recompensa.py`       | Negócio      | `ValidadorRecompensa`: decide a medalha "Explorador" e o voucher de 10 % à 3.ª obra do desafio (US-08, cenário 1). Não emite o voucher (#18) |
+| `src/business/validador_recompensa.py`       | Negócio      | `ValidadorRecompensa`: decide a medalha "Explorador" e o voucher de 10 % à 3.ª obra do desafio (US-08, cenário 1). Não emite o voucher |
+| `src/business/vouchers.py` | Negócio | `ServicoVouchers`: emite um voucher por sessão a partir da 3.ª obra, válido até ao fecho do museu, e resgata-o uma só vez (US-08) |
 | `src/business/estrategias_roteiros.py`       | Negócio      | Padrão Strategy dos roteiros (`EstrategiaRoteiroNormal`, `EstrategiaRoteiroTematico` e `EstrategiaRoteiroFamilias`), temas válidos e validação de tema/perfil |
 | `src/persistence/base_dados.py`              | Persistência | Caminho da base de dados SQLite e abertura das ligações                                                                                      |
 | `src/persistence/obra_repository.py`         | Persistência | `ObraRepositorySQLite`: o único sítio com SQL das obras, sempre parametrizado                                                                |
