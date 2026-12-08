@@ -10,7 +10,7 @@ from threading import Barrier
 
 import pytest
 
-from src.business.caca_tesouro import QRCodeDesafio
+from src.business.caca_tesouro import DesafioQRCode
 from src.business.vouchers import ServicoVouchers, VoucherInvalido
 from src.persistence.caca_tesouro_repository import CacaTesouroRepositorySQLite
 
@@ -21,7 +21,7 @@ HORAS_17H59 = datetime(2026, 12, 9, 17, 59, 59, tzinfo=timezone.utc)
 HORAS_18H = datetime(2026, 12, 9, 18, 0, tzinfo=timezone.utc)
 
 # Quatro QR de quatro obras diferentes
-QR_CODES = [QRCodeDesafio(f"MNSR-TESTE{n}", f"obra-{n}", 10) for n in range(1, 5)]
+QR_CODES = [DesafioQRCode(f"MNSR-TESTE{n}", f"obra-{n}", 10) for n in range(1, 5)]
 
 
 @pytest.fixture

@@ -7,7 +7,12 @@ Todos os valores vão como parâmetros (?), nunca colados no texto do SQL, o que
 import sqlite3
 from datetime import datetime, timezone
 
-from src.business.caca_tesouro import QRCodeDesafio
+from src.business.caca_tesouro import (
+    DesafioFactory,
+    DesafioGamificado,
+    DesafioQRCode,
+    TipoDesafio,
+)
 from src.business.vouchers import Voucher
 
 # Os QR Codes do desafio: um por obra, colado junto a ela
@@ -58,7 +63,7 @@ class CacaTesouroRepositorySQLite:
         self._ligacao.execute(SQL_CRIAR_DESCOBERTAS)
         self._ligacao.execute(SQL_CRIAR_VOUCHERS)
 
-    def guardar_qr_codes(self, qr_codes: list[QRCodeDesafio]) -> None:
+    def guardar_qr_codes(self, qr_codes: list[DesafioQRCode]) -> None:
         # Usado pelos testes e, no passo 5, pelo script que carrega os QR do desafio
         # INSERT OR REPLACE: carregar o mesmo ficheiro duas vezes não duplica os QR
         self._ligacao.executemany(
@@ -67,17 +72,20 @@ class CacaTesouroRepositorySQLite:
         )
         self._ligacao.commit()
 
-    def obter_qr_code(self, codigo: str) -> QRCodeDesafio | None:
+    def obter_qr_code(self, codigo: str) -> DesafioGamificado | None:
         # (codigo,) com vírgula: o execute pede um tuplo, mesmo com um só valor.
         # Sem a vírgula, (codigo) era só o texto entre parênteses
         linha = self._ligacao.execute(
             "SELECT codigo, obra_id, pontos FROM qr_codes_desafio WHERE codigo = ?", (codigo,)
         ).fetchone()
-        # fetchone() devolve None se não houver linha: é o cenário 3.
-        # Se houver, *linha passa as 3 colunas como os 3 campos do QRCodeDesafio
-        return QRCodeDesafio(*linha) if linha else None
+        # fetchone() devolve None se não houver linha: é o cenário 3
+        if linha is None:
+            return None
+        # zip junta cada nome à sua coluna: {"codigo": ..., "obra_id": ..., "pontos": ...}
+        dados = dict(zip(("codigo", "obra_id", "pontos"), linha))
+        return DesafioFactory.criar_desafio(TipoDesafio.QR_CODE, dados)
 
-    def registar_descoberta(self, sessao_id: str, qr_code: QRCodeDesafio) -> bool:
+    def registar_descoberta(self, sessao_id: str, qr_code: DesafioGamificado) -> bool:
         # INSERT OR IGNORE: se chave (sessao_id, obra_id) já existir, não grava nada e não dá erro.
         # A pergunta "já existe?" e a gravação são uma só operação na base de dados,
         # por isso duas leituras ao mesmo tempo não dão pontos a dobrar

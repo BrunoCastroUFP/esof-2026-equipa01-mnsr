@@ -6,7 +6,7 @@ Provam que a base de dados faz o que o ValidadorQRCode assume que ela faz
 
 import sqlite3
 import pytest
-from src.business.caca_tesouro import QRCodeDesafio
+from src.business.caca_tesouro import DesafioQRCode
 from src.persistence.caca_tesouro_repository import CacaTesouroRepositorySQLite
 
 # Duas sessões anónimas diferentes: dois visitantes, dois telemóveis
@@ -14,8 +14,8 @@ SESSAO_A = "6f1c2b9e-3d4a-4f5b-8c7d-1e2f3a4b5c6d"
 SESSAO_B = "0a9b8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d"
 
 # Dois QR do desafio, em obras diferentes
-QR_DESTERRADO = QRCodeDesafio("MNSR-7F3K9Q", "desterrado", 10)
-QR_FLOR_AGRESTE = QRCodeDesafio("MNSR-2B8XQM", "flor-agreste", 15)
+QR_DESTERRADO = DesafioQRCode("MNSR-7F3K9Q", "desterrado", 10)
+QR_FLOR_AGRESTE = DesafioQRCode("MNSR-2B8XQM", "flor-agreste", 15)
 
 
 @pytest.fixture

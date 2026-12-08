@@ -111,7 +111,7 @@ sequenceDiagram
       Val-->>API: QRCodeNaoReconhecido
       API-->>Visitante: 404 "QR Code não reconhecido"
     else Código existe
-      Repo-->>Val: QRCodeDesafio
+      Repo-->>Val: DesafioQRCode
       Val->>Repo: registar_descoberta(sessao_id, qr_code)
       Note right of Repo: INSERT OR IGNORE com a chave (sessao_id, obra_id)
       Repo-->>Val: True se nova, False se repetida
