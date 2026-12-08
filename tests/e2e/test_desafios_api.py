@@ -7,14 +7,14 @@ A base de dados é trocada por uma em memória, para não alterar o mnsr.sqlite3
 import sqlite3
 import pytest
 from fastapi.testclient import TestClient
-from src.business.caca_tesouro import QRCodeDesafio, ValidadorQRCode
+from src.business.caca_tesouro import DesafioQRCode, ValidadorQRCode
 from src.main import app
 from src.persistence.caca_tesouro_repository import CacaTesouroRepositorySQLite
 from src.presentation.dependencias import obter_validador_qr_code
 
 URL = "/api/desafios/validar"
 SESSAO = "6f1c2b9e-3d4a-4f5b-8c7d-1e2f3a4b5c6d"
-QR_DESTERRADO = QRCodeDesafio("MNSR-7F3K9Q", "desterrado", 10)
+QR_DESTERRADO = DesafioQRCode("MNSR-7F3K9Q", "desterrado", 10)
 
 
 @pytest.fixture

@@ -8,7 +8,7 @@ from unittest.mock import create_autospec
 import pytest
 
 from src.business.caca_tesouro import (
-    QRCodeDesafio,
+    DesafioQRCode,
     QRCodeNaoReconhecido,
     RepositorioCacaTesouro,
     ValidadorQRCode,
@@ -18,7 +18,7 @@ from src.business.caca_tesouro import (
 SESSAO = "6f1c2b9e-3d4a-4f5b-8c7d-1e2f3a4b5c6d"
 
 # O QR Code colado junto ao Desterrado: código opaco (não dá para adivinhar os outros), a obra a que pertence e quantos pontos vale
-QR_DESTERRADO = QRCodeDesafio("MNSR-7F3K9Q", "desterrado", 10)
+QR_DESTERRADO = DesafioQRCode("MNSR-7F3K9Q", "desterrado", 10)
 
 
 @pytest.fixture
