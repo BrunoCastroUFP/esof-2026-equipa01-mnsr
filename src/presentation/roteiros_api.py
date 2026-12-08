@@ -4,8 +4,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict
 from src.business.roteiros import (
     DuracaoInvalidaError,
+    PerfilInvalidoError,
     RoteiroIndisponivelError,
     ServicoRoteiros,
+    TemaDesconhecidoError,
 )
 from src.presentation.dependencias import obter_servico_roteiros
 from src.presentation.obras_api import ObraResposta
@@ -14,12 +16,17 @@ router = APIRouter(prefix="/api", tags=["roteiros"])
 
 
 class PedidoRoteiro(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     tempo: int
+    tema: str | None = None
+    perfil: str = "normal"
 
 
 class ObraRoteiroResposta(ObraResposta):
     destaque: bool
     tempo_estimado: int
+    categoria: str
 
 
 class RoteiroResposta(BaseModel):
@@ -36,8 +43,12 @@ def gerar_roteiro(
     servico: ServicoRoteiros = Depends(obter_servico_roteiros),
 ) -> RoteiroResposta:
     try:
-        roteiro = servico.gerar_roteiro(pedido.tempo)
-    except DuracaoInvalidaError as erro:
+        roteiro = servico.gerar_roteiro(
+            tempo=pedido.tempo,
+            tema=pedido.tema,
+            perfil=pedido.perfil,
+        )
+    except (DuracaoInvalidaError, TemaDesconhecidoError, PerfilInvalidoError) as erro:
         raise HTTPException(status_code=400, detail=str(erro)) from erro
     except RoteiroIndisponivelError as erro:
         raise HTTPException(status_code=422, detail=str(erro)) from erro

@@ -16,6 +16,7 @@ class Obra:
     sala_id: str
     destaque: bool = False
     tempo_estimado: int = 10
+    categoria: str = ""
 
 @dataclass(frozen=True)
 class Roteiro:
