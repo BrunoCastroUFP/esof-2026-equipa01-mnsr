@@ -53,3 +53,19 @@ def test_guarda_e_recupera_destaque_e_tempo_estimado(repositorio):
 
     assert recuperada.destaque is True
     assert recuperada.tempo_estimado == 15
+
+def test_guarda_e_recupera_categoria(repositorio):
+    obra = Obra(
+        "desterrado",
+        "O Desterrado",
+        "António Soares dos Reis",
+        "S1",
+        destaque=True,
+        tempo_estimado=15,
+        categoria="escultura",
+    )
+
+    repositorio.guardar_todas([obra])
+    recuperada = repositorio.listar_todas()[0]
+
+    assert recuperada.categoria == "escultura"
