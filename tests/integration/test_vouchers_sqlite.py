@@ -112,7 +112,7 @@ def test_voucher_so_se_usa_uma_vez(repositorio, codigo):
         servico.resgatar(codigo, HORAS_15H)
 
 
-def test_voucher_expira_HORAS_18H_em_ponto(repositorio, codigo):
+def test_voucher_expira_as_18H_em_ponto(repositorio, codigo):
     # Cenário 2: voucher expirado. Testa os dois lados do limite
     servico = ServicoVouchers(repositorio)
 
