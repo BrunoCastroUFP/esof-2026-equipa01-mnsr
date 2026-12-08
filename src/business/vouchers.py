@@ -55,7 +55,8 @@ class ServicoVouchers:
 
     def resgatar(self, codigo: str, agora: datetime) -> int:
         # Devolve a percentagem de desconto
-        # Recusar é uma exceção, e não False, para ninguém dar o desconto por se esquecer de ver o resultado
+        # Recusar é uma exceção, e não False,
+        # para ninguém dar o desconto por se esquecer de ver o resultado
         if not self._repositorio.gastar_voucher(codigo, agora):
             raise VoucherInvalido("Voucher inválido")
         return DESCONTO_EXPLORADOR
