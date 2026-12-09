@@ -10,9 +10,9 @@ from datetime import datetime, timezone
 _correlation_id_ctx: contextvars.ContextVar[str] = contextvars.ContextVar("correlation_id",
                                                                             default="")
 
-def gerar_correlation_id() ->str:
-    """Gera um novo UUID v4, guarda no contexto atual e devolve-lo"""
-    novo_id= str(uuid.uuid4())
+def gerar_correlation_id(valor_externo: str | None = None) -> str:
+    """Guarda um UUID v4 externo no contexto atual ou gera um novo e devolve-o."""
+    novo_id = valor_externo if valor_externo else str(uuid.uuid4())
     _correlation_id_ctx.set(novo_id)
     return novo_id
 

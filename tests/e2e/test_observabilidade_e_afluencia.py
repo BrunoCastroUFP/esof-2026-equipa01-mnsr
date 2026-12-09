@@ -1,4 +1,3 @@
-import json
 import sqlite3
 import uuid
 from unittest.mock import create_autospec
@@ -53,16 +52,16 @@ def test_correlation_id_externo_valido_mantido_e_invalido_substituido(mocks_repo
     assert novo_cid != "lixo-123456"
     assert uuid.UUID(novo_cid).version == 4
 
-def test_erro_base_dados_devolve_503_e_loga_error_json(mocks_repos, capsys):
+def test_erro_base_dados_devolve_503_e_loga_error_json(mocks_repos, caplog):
     repo_obras, _ = mocks_repos
     repo_obras.listar_todas.side_effect = sqlite3.OperationalError("Falha interna SQL")
 
-    resposta = TestClient(app).get("/api/obras")
+    with caplog.at_level("ERROR"):
+        resposta = TestClient(app).get("/api/obras")
+
     assert resposta.status_code == 503
     assert resposta.json() == {"detail": "Serviço temporariamente indisponível"}
 
-    saida = capsys.readouterr().out.strip().splitlines()
-    logs_json = [json.loads(linha) for linha in saida if linha.startswith("{")]
-    erros = [log for log in logs_json if log.get("level") == "ERROR"]
+    erros = [registo for registo in caplog.records if registo.levelname == "ERROR"]
     assert len(erros) >= 1
-    assert "Falha de comunicação com a base de dados" in erros[-1]["message"]
+    assert "Falha de comunicação com a base de dados" in erros[-1].getMessage()

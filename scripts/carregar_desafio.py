@@ -4,10 +4,14 @@ Correr a partir da raiz do projeto: python -m scripts.carregar_desafio
 """
 
 import json
+import logging
 from pathlib import Path
 from src.business.caca_tesouro import DesafioFactory, TipoDesafio
 from src.persistence.base_dados import CAMINHO_BD, abrir_ligacao
 from src.persistence.caca_tesouro_repository import CacaTesouroRepositorySQLite
+from src.logging_config import configurar_logging
+
+logger = logging.getLogger(__name__)
 
 # Caminho absoluto: parents[1] sobe de scripts/ até à raiz do projeto
 CAMINHO_DESAFIO = Path(__file__).resolve().parents[1] / "data" / "desafio_qr.json"
@@ -29,7 +33,7 @@ def main() -> None:
         repositorio.guardar_qr_codes(qr_codes)
     finally:
         ligacao.close()
-    print(f"{len(qr_codes)} QR Codes carregados em {CAMINHO_BD.name}")
+    logger.info("%d QR Codes carregados em %s", len(qr_codes), CAMINHO_BD.name)
 
 
 # Só corre quando o ficheiro é executado diretamente, não quando é importado
