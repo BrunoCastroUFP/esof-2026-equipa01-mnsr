@@ -1,3 +1,4 @@
+import pytest
 from src.business.calculador_afluencia import CalculadorAfluencia, Sala
 
 
@@ -29,3 +30,13 @@ def test_calculador_afluencia_com_salas_circulares():
 
     calculador = CalculadorAfluencia()
     assert calculador.calcular_ocupacao_total(sala_a) == 25
+
+def test_calcular_nivel_limite_superior_media():
+    calc = CalculadorAfluencia()
+    assert calc.calcular_nivel(31, 40) == "Média"
+
+@pytest.mark.parametrize("capacidade", [0, -10])
+def test_calcular_nivel_capacidade_invalida_lanca_value_error(capacidade):
+    calc = CalculadorAfluencia()
+    with pytest.raises(ValueError):
+        calc.calcular_nivel(10, capacidade)
