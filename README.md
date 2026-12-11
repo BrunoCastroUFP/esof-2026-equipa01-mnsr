@@ -118,7 +118,7 @@ esof-2026-equipa01-mnsr/
 | `src/business/caca_tesouro.py` | Negócio | `ValidadorQRCode` (os 3 cenários da US-02), `RepositorioCacaTesouro` (a interface que a persistência cumpre), os tipos de desafio e a `DesafioFactory` (padrão Factory Method) |
 | `src/business/validador_recompensa.py`       | Negócio      | `ValidadorRecompensa`: decide a medalha "Explorador" e o voucher de 10 % à 3.ª obra do desafio (US-08, cenário 1). Não emite o voucher |
 | `src/business/vouchers.py` | Negócio | `ServicoVouchers`: emite um voucher por sessão a partir da 3.ª obra, válido até ao fecho do museu, e resgata-o uma só vez (US-08) |
-| `src/business/estrategias_roteiros.py`       | Negócio      | Padrão Strategy dos roteiros (`EstrategiaRoteiroNormal`, `EstrategiaRoteiroTematico` e `EstrategiaRoteiroFamilias`), temas válidos e validação de tema/perfil |
+| `src/business/estrategias_roteiro.py`       | Negócio      | Padrão Strategy dos roteiros (`EstrategiaRoteiroNormal`, `EstrategiaRoteiroTematico` e `EstrategiaRoteiroFamilias`), temas válidos e validação de tema/perfil |
 | `src/persistence/base_dados.py`              | Persistência | Caminho da base de dados SQLite e abertura das ligações                                                                                      |
 | `src/persistence/obra_repository.py`         | Persistência | `ObraRepositorySQLite`: o único sítio com SQL das obras, sempre parametrizado                                                                |
 | `src/persistence/caca_tesouro_repository.py` | Persistência | `CacaTesouroRepositorySQLite`: QR Codes do desafio e descobertas por sessão, com SQL parametrizado                                           |
