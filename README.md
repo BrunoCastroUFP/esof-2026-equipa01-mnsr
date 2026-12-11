@@ -133,7 +133,7 @@ esof-2026-equipa01-mnsr/
 | `.github/workflows/ci.yml`                   | CI           | Em cada push e PR: lint, testes, cobertura ≥ 80 % e auditoria das dependências                                                               |
 | `pyproject.toml`                             | Configuração | Opções do pytest e do pylint                                                                                                                 |
 | `requirements.txt`                           | Configuração | Versões exatas de todas as dependências                                                                                                      |
-| `docs/adr/`                                  | Documentação | Decisões de arquitetura (ADR-001 a ADR-003)                                                                                                  |
+| `docs/adr/`                                  | Documentação | Decisões de arquitetura (ADR-001 a ADR-004)                                                                                                  |
 | `docs/ARQUITETURA.md`                        | Documentação | Camadas e diagramas UML de classes e de sequência                                                                                            |
 | `docs/AI_LOG.md`                             | Documentação | Registo de cada uso de IA e da validação feita                                                                                               |
 | `docs/CARTA_IA.md`                           | Documentação | Regras da equipa para o uso de IA                                                                                                            |
