@@ -26,8 +26,16 @@ jobs:
       - name: Checkout do código
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Permite analisar o histórico de commits
+          fetch-depth: 0
           # Não deixa o token guardado no disco depois deste passo
           persist-credentials: false
+
+      # 1.1 Verifica se existem segredos ou chaves em todo o histórico Git
+      - name: Deteção de segredos (Gitleaks)
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e    # v3.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       # 2. Instala o Python 3.14, a mesma versão que usamos nos PCs
       - name: Python 3.14
