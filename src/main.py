@@ -4,17 +4,19 @@ import logging
 import sqlite3
 import uuid
 from fastapi import FastAPI, Request
+from fastapi.params import Depends
 from fastapi.responses import JSONResponse
 
+from src.presentation.rate_limit import exigir_limite_pedidos
 from src.logging_config import configurar_logging, gerar_correlation_id
 from src.presentation import desafios_api, obras_api, roteiros_api
 
 configurar_logging()
 logger = logging.getLogger(__name__)
 app = FastAPI(title="App MNSR Digital")
-app.include_router(obras_api.router)
-app.include_router(roteiros_api.router)
-app.include_router(desafios_api.router)
+app.include_router(obras_api.router,dependencies=[Depends(exigir_limite_pedidos)])
+app.include_router(roteiros_api.router,dependencies=[Depends(exigir_limite_pedidos)])
+app.include_router(desafios_api.router,dependencies=[Depends(exigir_limite_pedidos)])
 
 def _validar_uuid(valor: str | None) -> str | None:
     if not valor:
