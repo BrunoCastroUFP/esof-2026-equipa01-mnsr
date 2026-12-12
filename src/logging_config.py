@@ -1,7 +1,7 @@
 import contextvars
 import json
 import logging
-import os
+from src.config import carregar_configuracao
 import sys
 import uuid
 from datetime import datetime, timezone
@@ -41,7 +41,7 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(log_data, ensure_ascii=False)
 def configurar_logging()->None:
     """Configurar o logger raiz para emitir JSON estruturado consoante o ambiente"""
-    ambiente = os.getenv("APP_ENV", "development").strip().lower()
+    ambiente = carregar_configuracao().app_env
     nivel = logging.INFO if ambiente in ("production", "prod") else logging.DEBUG
 
     handler = logging.StreamHandler(sys.stdout)
