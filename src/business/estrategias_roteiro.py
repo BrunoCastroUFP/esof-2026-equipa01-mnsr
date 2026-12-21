@@ -138,7 +138,7 @@ ESTRATEGIAS_ROTEIRO: dict[
     TipoRoteiro, Callable[[TemaRoteiro | None], EstrategiaRoteiro]
 ] = {
     TipoRoteiro.EXPRESS: lambda _tema: RoteiroExpressStrategy(),
-    TipoRoteiro.TEMATICO: lambda tema: RoteiroTematicoStrategy(tema),
+    TipoRoteiro.TEMATICO: RoteiroTematicoStrategy,
     TipoRoteiro.FAMILIA: lambda _tema: RoteiroFamiliaStrategy(),
 }
 
