@@ -47,11 +47,13 @@ Este documento regista os ativos críticos da **App MNSR Digital**, a análise d
 * **Segurança da Pipeline CI/CD:** Workflow `.github/workflows/ci.yml` com `permissions: contents: read`, Actions fixadas por SHA completo, verificação de segredos em todo o histórico Git (`fetch-depth: 0` + `gitleaks-action`) e auditoria de dependências (`pip-audit`).
 
 ### 3.2 Controlos Previstos (Fora do Âmbito da Entrega Atual)
-* **Autenticação da Loja:** Mecanismo de autenticação dedicado para validar o resgate presencial de vouchers no posto da loja.
-* **Autenticação dos Sensores de Sala:** Credenciação de dispositivos físicos/IoT responsáveis pela contagem automática de entradas e saídas por sala.
-* **Autorização Baseada em JWT:** Emissão e verificação de tokens **JSON Web Token (JWT)** para separar perfis de visitante anónimo, sensor e operador de loja.
-* **Transporte Seguro e Política CORS Restritiva:** Terminação TLS/HTTPS e restrição explícita de origens permitidas (`CORSMiddleware`) aquando da integração com a PWA em produção.
 
+> **Rastreabilidade:** A decisão de adiar estes controlos na v1 está formalizada na [ADR-006 (`docs/adr/ADR-006-ambito-v1.md`)](adr/ADR-006-ambito-v1.md) e cada controlo abaixo encontra-se registado como item de dívida técnica (`DT-06` a `DT-09`) em [`docs/DIVIDA_TECNICA.md`](DIVIDA_TECNICA.md).
+
+* **Autenticação da Loja:** Mecanismo de autenticação dedicado para validar o resgate presencial de vouchers no posto da loja (`DT-06`).
+* **Autenticação dos Sensores de Sala:** Credenciação de dispositivos físicos/IoT responsáveis pela contagem automática de entradas e saídas por sala (`DT-07`).
+* **Autorização Baseada em JWT:** Emissão e verificação de tokens **JSON Web Token (JWT)** para separar perfis de visitante anónimo, sensor e operador de loja (`DT-08`).
+* **Transporte Seguro e Política CORS Restritiva:** Terminação TLS/HTTPS e restrição explícita de origens permitidas (`CORSMiddleware`) aquando da integração com a PWA em produção (`DT-09`).
 ---
 
 ## 4. Resultados das Ferramentas de Auditoria
@@ -65,3 +67,9 @@ Este documento regista os ativos críticos da **App MNSR Digital**, a análise d
   * **Estado:** Ativo no repositório para alertas de segurança em dependências Python e GitHub Actions; **0 alertas abertos** à data desta revisão.
 * **CodeQL (GitHub Code Scanning):**
   * **Estado:** Análise estática de código Python configurada no repositório; **0 alertas de segurança críticos ou elevados abertos** à data desta revisão.
+
+## 5. Documentação Relacionada
+
+* [ADR-006 — Âmbito da v1 em snippets com testes (`docs/adr/ADR-006-ambito-v1.md`)](adr/ADR-006-ambito-v1.md)
+* [Dívida Técnica e Limitações Conhecidas (`docs/DIVIDA_TECNICA.md`)](DIVIDA_TECNICA.md)
+* [README do Projeto (`README.md`)](../README.md)
