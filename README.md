@@ -241,7 +241,8 @@ esof-2026-equipa01-mnsr/
 | `pyproject.toml` | Configuração | Opções do pytest, cobertura e pylint |
 | `requirements.txt` | Configuração | Versões exatas de todas as dependências |
 | `CONTRIBUTING.md` | Documentação | Convenção de mensagens de commit (Conventional Commits) |
-| `docs/adr/` | Documentação | Decisões de arquitetura (ADR-001 a ADR-004) |
+| `docs/adr/` | Documentação | Decisões de arquitetura (ADR-001 a ADR-004 e ADR-006) |
+| `docs/DIVIDA_TECNICA.md` | Documentação | Dívida aceite (DT-01 a DT-11), limitações conhecidas, controlos previstos e plano de pagamento |
 | `docs/ARQUITETURA.md` | Documentação | Camadas e diagramas UML de classes e de sequência |
 | `docs/SEGURANCA.md` | Documentação | Ativos críticos, tabela STRIDE, controlos implementados vs. previstos e resultados de auditoria |
 | `docs/AI_LOG.md` | Documentação | Registo de cada uso de IA e da validação feita |
@@ -266,6 +267,7 @@ Não usar `--host 0.0.0.0` numa rede pública, porque isso abre a API a toda a r
 - [Registo de Uso de IA (`docs/AI_LOG.md`)](docs/AI_LOG.md)
 - [Carta de Uso de IA (`docs/CARTA_IA.md`)](docs/CARTA_IA.md)
 - [Decisões de Arquitetura — ADRs (`docs/adr/`)](docs/adr/)
+- [ADR-006 — Âmbito da v1 (`docs/adr/ADR-006-ambito-v1.md`)](docs/adr/ADR-006-ambito-v1.md)
 - [Dívida Técnica (`docs/DIVIDA_TECNICA.md`)](docs/DIVIDA_TECNICA.md)
 - [Histórico de Versões (`CHANGELOG.md`)](CHANGELOG.md)
 - [Licença (`LICENSE`)](LICENSE)
