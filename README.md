@@ -26,55 +26,156 @@
 
 ## Instruções de instalação e requisitos do sistema
 ### Requisitos
+- Git(2.x ou superior)
 - Python 3.14
 
 ### Instalar
 No Windows, na pasta do repositório:
-```powershell
+```bash
+# Windows (PowerShell)
+git clone https://github.com/BrunoCastroUFP/esof-2026-equipa01-mnsr.git
+cd esof-2026-equipa01-mnsr
 py -3.14 -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
 ```
-
-### Correr a API
-```powershell
-# Cria a base de dados mnsr.sqlite3 e guarda nela as obras de data/acervo.json.
-# Só é preciso da primeira vez, ou quando o acervo.json mudar; pode correr-se outra vez sem criar obras duplicadas.
-.venv\Scripts\python -m scripts.carregar_acervo
-
-# Cria as tabelas da caça ao tesouro e guarda os QR Codes de data/desafio_qr.json.
-# Pode correr-se outra vez sem duplicar nada nem apagar as descobertas
-.venv\Scripts\python -m scripts.carregar_desafio
-
-# Arranca a API em http://127.0.0.1:8000 com o uvicorn. "src.main:app" é o objeto app do ficheiro src/main.py.
-# --reload reinicia o servidor sozinho sempre que um ficheiro .py muda (só para desenvolvimento). Para parar: Ctrl+C.
-.venv\Scripts\python -m uvicorn src.main:app --reload
+No linux ou macOS
+```bash
+git clone https://github.com/BrunoCastroUFP/esof-2026-equipa01-mnsr.git
+cd esof-2026-equipa01-mnsr
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
 ```
-
-Depois, abrir no browser:
-- http://127.0.0.1:8000/api/obras: lista das obras de exemplo
-- http://127.0.0.1:8000/docs: documentação interativa da API (Swagger)
-
-O servidor só aceita ligações da própria máquina (127.0.0.1). 
-Não usar `--host 0.0.0.0` numa rede pública, porque isso abre a API a toda a rede
-
 
 ### Correr os testes e o linter
 Os mesmos comandos que o CI corre em cada push e PR (`.github/workflows/ci.yml`):
+
+### Windows (PowerShell)
 ```powershell
 # Todos os testes (unit, integration e e2e); -v mostra o nome de cada teste
 .venv\Scripts\python -m pytest -v
 
-# Testes com cobertura: falha se a cobertura do src/ for menor do que 80 %, como no CI
+# Testes com cobertura num só comando: falha se a cobertura do src/ for menor do que 80 %
 .venv\Scripts\python -m pytest --cov=src --cov-branch --cov-report=term-missing --cov-fail-under=80
 
 # Linter: usa as regras e o limite (nota mínima 8) do pyproject.toml, tal como o CI
 .venv\Scripts\python -m pylint src/
 
 # Procura vulnerabilidades conhecidas nas dependências do requirements.txt
-.venv\Scripts\python -m pip_audit -r requirements.txt
+.venv\Scripts\pip-audit -r requirements.txt
+```
+
+### Linux / macOS (bash)
+```bash
+# Testes com cobertura num só comando (mínimo 80 %)
+pytest --cov=src --cov-branch --cov-report=term-missing --cov-fail-under=80
+
+# Linter e auditoria de dependências
+pylint src/
+pip-audit -r requirements.txt
 ```
 
 Usar sempre `python -m pytest -v` e não só `pytest`: no Windows 11, o Smart App Control pode bloquear o `pytest.exe` do venv, por não ter assinatura digital. Não desligar o Smart App Control por causa disto.
+
+### Variáveis de ambiente
+
+**Nenhuma variável de ambiente é obrigatória** para correr a API ou os testes. A aplicação **não lê o ficheiro `.env` sozinha** — caso precises de alterar algum valor, tens de o definir no terminal antes de arrancar o servidor. O ficheiro `.env.example` na raiz serve apenas como referência dos nomes das variáveis.
+
+| Variável | Para que serve | Valor por omissão |
+| :--- | :--- | :--- |
+| `APP_ENV` | Define o ambiente de execução (`development` / `production`), influenciando o formato dos logs. | `development` |
+| `LLM_API_KEY` | Chave de autenticação para serviços externos de LLM (opcional). | `None` (não definida) |
+| `LLM_LOCAL_URL` | Endereço base de um servidor local de inferência LLM (opcional). | `http://localhost:8080` |
+
+Para definir uma variável no terminal antes de arrancar a API:
+
+* **Windows (PowerShell):**
+  ```bash
+  $env:APP_ENV="production"
+  ```
+* **Linux/ macOS:**
+  ```bash
+  export APP_ENV=production
+  ```
+## Guia de utilização
+
+### Correr a API
+
+**Windows (PowerShell):**
+```bash
+# Cria a base de dados mnsr.sqlite3 e guarda nela as obras de data/acervo.json.
+# Só é preciso da primeira vez, ou quando o acervo.json mudar; pode correr-se outra vez sem criar obras duplicadas.
+.venv\Scripts\python -m scripts.carregar_acervo
+
+# Cria as tabelas da caça ao tesouro e guarda os QR Codes de data/desafio_qr.json.
+# Pode correr-se outra vez sem duplicar nada nem apagar as descobertas.
+.venv\Scripts\python -m scripts.carregar_desafio
+
+# Arranca a API em [http://127.0.0.1:8000](http://127.0.0.1:8000) com o uvicorn. "src.main:app" é o objeto app do ficheiro src/main.py.
+# --reload reinicia o servidor sozinho sempre que um ficheiro .py muda (só para desenvolvimento). Para parar: Ctrl+C.
+.venv\Scripts\python -m uvicorn src.main:app --reload --port 8000
+```
+**Linux/ macOS:**
+```bash
+# Cria a base de dados mnsr.sqlite3 e guarda nela as obras de data/acervo.json.
+# Só é preciso da primeira vez, ou quando o acervo.json mudar; pode correr-se outra vez sem criar obras duplicadas.
+python -m scripts.carregar_acervo
+
+# Cria as tabelas da caça ao tesouro e guarda os QR Codes de data/desafio_qr.json.
+# Pode correr-se outra vez sem duplicar nada nem apagar as descobertas.
+python -m scripts.carregar_desafio
+
+# Arranca a API em http://127.0.0.1:8000 com o uvicorn. "src.main:app" é o objeto app do ficheiro src/main.py.
+# --reload reinicia o servidor sozinho sempre que um ficheiro .py muda (só para desenvolvimento). Para parar: Ctrl+C.
+uvicorn src.main:app --reload --port 8000
+
+```
+Depois, abrir no browser:
+- http://127.0.0.1:8000/api/obras: lista das obras de exemplo
+- http://127.0.0.1:8000/docs: documentação interativa da API (Swagger)
+
+## Exemplo1: Gerar roteiro (`POST /api/roteiros`)
+### Pedido
+```json
+{
+  "tempo":30
+}
+```
+### Resposta (200 OK)
+```json
+{
+  "tempo": 30,
+  "obras": [
+    {
+      "id": 1,
+      "titulo": "O Desterrado",
+      "sala": "Sala 1"
+    }
+  ]
+}
+```
+## Exemplo2: Validar desafio por QR Code (`POST /api/desafios/validar`)
+Usa um **UUID v4** válido em `sessao_id` e um código QR existente em `data/desafio_qr.json`.
+### Pedido
+```json
+{
+  "sessao_id": "550e8400-e29b-41d4-a716-446655440000",
+  "codigo": "MNSR-7P77F3"
+}
+```
+### Resposta
+```json
+{
+  "validador": true,
+  "mensagem": "Desafio validado com sucesso."
+}
+```
+
+### O que significa a resposta `429 Too Many Requests`?
+
+As rotas principais da API aplicam **limite de pedidos (*rate limiting*) em memória por IP real da ligação** (`request.client.host`, ignorando cabeçalhos `X-Forwarded-For`). Se um cliente ultrapassar o limite configurado numa janela de tempo, a API devolve:
+- **Estado HTTP:** `429 Too Many Requests`
+- **Cabeçalho `Retry-After`:** número de segundos a aguardar antes de repetir o pedido.
 
 ## Estrutura do projeto
 O backend segue uma arquitetura em 3 camadas (ADR-001): 
@@ -108,13 +209,13 @@ esof-2026-equipa01-mnsr/
 | Ficheiro | Camada | Responsabilidade |
 | --- | --- | --- |
 | `src/main.py` | — | Cria a aplicação FastAPI, regista as rotas com rate limiting, o middleware `X-Correlation-ID` e o handler de erros `sqlite3.Error` (`503`). É o ponto de entrada (`uvicorn src.main:app`) |
-| `src/config.py` | Transversal | Lê as variáveis de ambiente (`APP_ENV`, `LLM_API_KEY`, `LLM_LOCAL_URL`) num único ponto da aplicação |
+| `src/config.py` | Configuração | Módulo único que lê e centraliza as variáveis de ambiente (`APP_ENV`, `LLM_API_KEY`, `LLM_LOCAL_URL`) |
 | `src/logging_config.py` | Transversal | Configura o logging estruturado em JSON (`JsonFormatter`) com nível por ambiente e *Correlation ID* isolado por pedido |
 | `src/presentation/obras_api.py` | Apresentação | Rota `GET /api/obras` e o modelo `ObraResposta`, que define os campos que saem na API |
 | `src/presentation/roteiros_api.py` | Apresentação | Rota `POST /api/roteiros` e modelos de pedido/resposta (`PedidoRoteiro` com `TipoRoteiro`, `TemaRoteiro` e `extra="forbid"`); devolve `200`, `400` (duração inválida ou roteiro indisponível) ou `422` (apenas pedidos mal formados) |
 | `src/presentation/desafios_api.py` | Apresentação | Rota `POST /api/desafios/validar`: valida o pedido e responde `200`, `404` ou `422` |
-| `src/presentation/rate_limit.py` | Apresentação | `LimitadorPedidos`: limita pedidos em memória por IP real (`request.client.host`), devolvendo HTTP `429` com `Retry-After` |
 | `src/presentation/dependencias.py` | Apresentação | Monta os serviços com os repositórios reais (acervo, roteiros e caça ao tesouro); abre e fecha a ligação à base de dados em cada pedido |
+| `src/presentation/rate_limit.py` | Apresentação | `LimitadorPedidos`: limita pedidos em memória por IP real (`request.client.host`), devolvendo `HTTP 429` + `Retry-After` |
 | `src/business/modelos.py` | Negócio | Modelos de domínio partilhados pelas camadas, como `Obra` (com `categoria`) e `Roteiro` |
 | `src/business/acervo.py` | Negócio | `ServicoAcervo` (regras do acervo) e `RepositorioObras` (a interface que a persistência cumpre) |
 | `src/business/roteiros.py` | Negócio | `ServicoRoteiros`: valida a duração (30, 60 ou 90 min) e delega a seleção das obras à `EstrategiaRoteiro` recebida (US-01) |
@@ -135,22 +236,36 @@ esof-2026-equipa01-mnsr/
 | `tests/unit/` | Testes | Testam o negócio e regras isoladas (estratégias, roteiros, desafios, recompensas, vouchers, afluência, logging, config e rate limit) com mocks |
 | `tests/integration/` | Testes | Testam repositórios e serviços integrados com SQLite em memória, scripts de carga e histórico do assistente de IA |
 | `tests/e2e/` | Testes | Fazem pedidos HTTP à API inteira com `TestClient` (obras, roteiros, desafios, observabilidade e rate limit) |
-| `.github/workflows/ci.yml` | CI | Em cada push e PR: lint, testes, cobertura ≥ 80 %, Gitleaks e auditoria das dependências |
+| `.env.example` | Configuração | Referência apenas com os nomes das variáveis de ambiente (sem valores secretos) |
+| `.github/workflows/ci.yml` | CI | Em cada push e PR: **Gitleaks** (`fetch-depth: 0`, fixado por SHA), lint, testes, cobertura ≥ 80 % e auditoria das dependências (`pip-audit`) |
 | `pyproject.toml` | Configuração | Opções do pytest, cobertura e pylint |
 | `requirements.txt` | Configuração | Versões exatas de todas as dependências |
 | `CONTRIBUTING.md` | Documentação | Convenção de mensagens de commit (Conventional Commits) |
 | `docs/adr/` | Documentação | Decisões de arquitetura (ADR-001 a ADR-004) |
 | `docs/ARQUITETURA.md` | Documentação | Camadas e diagramas UML de classes e de sequência |
+| `docs/SEGURANCA.md` | Documentação | Ativos críticos, tabela STRIDE, controlos implementados vs. previstos e resultados de auditoria |
 | `docs/AI_LOG.md` | Documentação | Registo de cada uso de IA e da validação feita |
 | `docs/CARTA_IA.md` | Documentação | Regras da equipa para o uso de IA |
 | `docs/EQUIPA.md` | Documentação | Elementos da equipa e funções |
 | `docs/DOD.md` | Documentação | Definition of Done acordada pela equipa |
 | `docs/DIAGNOSTICO.md` | Documentação | Diagnóstico, testes falsificáveis e correção dos Bugs A e B |
 | `docs/RETROSPECTIVA_S1.md` | Documentação | Retrospetiva do Sprint 1 |
-| `docs/SEGURANCA.md` | Documentação | Análise de ameaças STRIDE, controlos de segurança e resultados das auditorias |
-| `.github/pull_request_template.md` | GitHub | Modelo automático para novos Pull Requests com resumo, issue e checklist DoD |
+| `.github/pull_request_template.md` | GitHub | Modelo automático para novos Pull Requests com resumo, issue e checklist DoD |                                                             |
 
 - Uma regra nova vai para `src/business/`
 - uma consulta nova à base de dados para `src/persistence/`
 - uma rota nova para `src/presentation/`  
 Cada ficheiro novo entra nesta tabela. O `.venv/` e o `mnsr.sqlite3` não vão para o Git: cada pessoa cria-os no seu PC
+
+  
+O servidor só aceita ligações da própria máquina (127.0.0.1). 
+Não usar `--host 0.0.0.0` numa rede pública, porque isso abre a API a toda a rede
+### Documentação e Licença
+- [Arquitetura (`docs/ARQUITETURA.md`)](docs/ARQUITETURA.md)
+- [Segurança e STRIDE (`docs/SEGURANCA.md`)](docs/SEGURANCA.md)
+- [Registo de Uso de IA (`docs/AI_LOG.md`)](docs/AI_LOG.md)
+- [Carta de Uso de IA (`docs/CARTA_IA.md`)](docs/CARTA_IA.md)
+- [Decisões de Arquitetura — ADRs (`docs/adr/`)](docs/adr/)
+- [Dívida Técnica (`docs/DIVIDA_TECNICA.md`)](docs/DIVIDA_TECNICA.md)
+- [Histórico de Versões (`CHANGELOG.md`)](CHANGELOG.md)
+- [Licença (`LICENSE`)](LICENSE)
