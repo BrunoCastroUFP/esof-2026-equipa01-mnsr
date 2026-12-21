@@ -49,7 +49,8 @@ classDiagram
 
   class ServicoRoteiros {
     -RepositorioObras _repositorio
-    +gerar_roteiro(tempo, tema, perfil, estrategia) Roteiro
+    -EstrategiaRoteiro _estrategia
+    +gerar_roteiro(tempo, estrategia) Roteiro
   }
 
   class EstrategiaRoteiro {
@@ -57,24 +58,38 @@ classDiagram
     +selecionar_obras(obras, tempo) tuple~Obra~
   }
 
-  class EstrategiaRoteiroNormal
-  class EstrategiaRoteiroTematico {
+  class RoteiroExpressStrategy
+  class RoteiroTematicoStrategy {
     -str _categoria
   }
-  class EstrategiaRoteiroFamilias {
+  class RoteiroFamiliaStrategy {
     -int _tempo_extra_jogo
-    -str _categoria
+  }
+
+  class TipoRoteiro {
+    <<enumeration>>
+    EXPRESS
+    TEMATICO
+    FAMILIA
+  }
+
+  class TemaRoteiro {
+    <<enumeration>>
+    ESCULTURA
+    PINTURA
+    CERAMICA
   }
 
   ObraRepositorySQLite ..|> RepositorioObras : implementa
   RepositorioObras ..> Obra : devolve
   ServicoAcervo --> RepositorioObras : usa
   ServicoRoteiros --> RepositorioObras : usa
-  ServicoRoteiros ..> EstrategiaRoteiro : usa
+  ServicoRoteiros --> EstrategiaRoteiro : usa
   ServicoRoteiros ..> Roteiro : cria
-  EstrategiaRoteiroNormal ..|> EstrategiaRoteiro
-  EstrategiaRoteiroTematico ..|> EstrategiaRoteiro
-  EstrategiaRoteiroFamilias ..|> EstrategiaRoteiro
+  RoteiroExpressStrategy ..|> EstrategiaRoteiro
+  RoteiroTematicoStrategy ..|> EstrategiaRoteiro
+  RoteiroFamiliaStrategy ..|> EstrategiaRoteiro
+  RoteiroTematicoStrategy ..> TemaRoteiro : usa
   Roteiro "0..*" --> "1..*" Obra : inclui
 ```
 
@@ -188,23 +203,23 @@ sequenceDiagram
   participant Est as EstrategiaRoteiro (Negócio)
   participant Repo as ObraRepositorySQLite (Persistência)
 
-  Visitante->>API: POST /api/roteiros {tempo, tema, perfil}
+  Visitante->>API: POST /api/roteiros {tempo, tipo, tema}
   alt Pedido mal formado
-    API-->>Visitante: 422 (tempo em falta ou não inteiro, ou campos a mais)
+    API-->>Visitante: 422 (tempo em falta/não inteiro, tipo/tema fora do Enum, temático sem tema ou campos a mais)
   else Pedido bem formado
-    API->>Srv: gerar_roteiro(tempo, tema, perfil)
-    alt Duração, tema ou perfil desconhecido
-      Srv-->>API: DuracaoInvalidaError, TemaDesconhecidoError ou PerfilInvalidoError
+    Note right of API: obter_estrategia(tipo, tema) escolhe no dicionário (sem if/elif)
+    API->>Srv: gerar_roteiro(tempo, estrategia)
+    alt Duração inválida (≠ 30, 60, 90)
+      Srv-->>API: DuracaoInvalidaError
       API-->>Visitante: 400
-    else Valores válidos
-      Note right of Srv: obter_estrategia(tema, perfil) escolhe a estratégia
+    else Duração válida
       Srv->>Repo: listar_todas()
       Repo-->>Srv: obras do acervo
       Srv->>Est: selecionar_obras(obras, tempo)
-      alt Nenhuma obra serve
+      alt Nenhuma obra serve (ex.: tema sem obras)
         Est-->>Srv: RoteiroIndisponivelError
         Srv-->>API: RoteiroIndisponivelError
-        API-->>Visitante: 422
+        API-->>Visitante: 400
       else Há obras
         Est-->>Srv: obras escolhidas, por sala e título
         Srv-->>API: Roteiro

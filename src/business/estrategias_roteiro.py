@@ -1,33 +1,40 @@
 """Estratégias de seleção de obras para geração de roteiros (padrão Strategy)."""
 
+from collections.abc import Callable
 from dataclasses import replace
+from enum import StrEnum
 from typing import Protocol
 from src.business.modelos import Obra
 
 TEMPO_EXTRA_JOGO_FAMILIAS = 10
 
-TEMAS_DISPONIVEIS: dict[str, str] = {
-    "Obras-Primas da Escultura": "escultura",
-    "Pintura Naturalista e Luz": "pintura",
-}
 
-_TEMAS_NORMALIZADOS: dict[str, str] = {
-    nome.casefold(): categoria for nome, categoria in TEMAS_DISPONIVEIS.items()
-}
+class TipoRoteiro(StrEnum):
+    EXPRESS = "express"
+    TEMATICO = "tematico"
+    FAMILIA = "familia"
 
-PERFIS_VALIDOS = ("normal", "familias")
+
+class TemaRoteiro(StrEnum):
+    ESCULTURA = "escultura"
+    PINTURA = "pintura"
+    CERAMICA = "ceramica"
 
 
 class RoteiroIndisponivelError(ValueError):
     """Lançada quando não existem obras compatíveis com os critérios do roteiro."""
 
 
+class TipoRoteiroDesconhecidoError(ValueError):
+    """Lançada quando o tipo de roteiro pedido não pertence ao Enum TipoRoteiro."""
+
+
+class TemaObrigatorioError(ValueError):
+    """Lançada quando é pedido um roteiro temático sem indicar o tema."""
+
+
 class TemaDesconhecidoError(ValueError):
-    """Lançada quando o tema pedido não está na lista de temas disponíveis."""
-
-
-class PerfilInvalidoError(ValueError):
-    """Lançada quando o perfil pedido não é suportado."""
+    """Lançada quando o tema pedido não pertence ao Enum TemaRoteiro."""
 
 
 class EstrategiaRoteiro(Protocol):
@@ -86,18 +93,20 @@ def _selecionar_obras_por_tempo(
     return _ordenar_por_sala_e_titulo(selecionadas)
 
 
-class EstrategiaRoteiroNormal:
+class RoteiroExpressStrategy:
     """Seleciona obras até ao tempo disponível, garantindo pelo menos um destaque."""
 
     def selecionar_obras(self, obras: list[Obra], tempo: int) -> tuple[Obra, ...]:
         return _selecionar_obras_por_tempo(obras, tempo, exigir_destaque=True)
 
 
-class EstrategiaRoteiroTematico:
+class RoteiroTematicoStrategy:
     """Seleciona apenas obras da categoria correspondente ao tema escolhido."""
 
-    def __init__(self, categoria: str):
-        self._categoria = categoria.casefold()
+    def __init__(self, categoria: TemaRoteiro | str | None):
+        if categoria is None:
+            raise TemaObrigatorioError("O tema é obrigatório para roteiros temáticos")
+        self._categoria = str(categoria).strip().casefold()
 
     def selecionar_obras(self, obras: list[Obra], tempo: int) -> tuple[Obra, ...]:
         obras_do_tema = [
@@ -106,53 +115,48 @@ class EstrategiaRoteiroTematico:
         return _selecionar_obras_por_tempo(obras_do_tema, tempo, exigir_destaque=False)
 
 
-class EstrategiaRoteiroFamilias:
+class RoteiroFamiliaStrategy:
     """Adiciona tempo extra por obra para o jogo, reduzindo o total de obras no percurso."""
 
-    def __init__(
-        self,
-        tempo_extra_jogo: int = TEMPO_EXTRA_JOGO_FAMILIAS,
-        categoria: str | None = None,
-    ):
+    def __init__(self, tempo_extra_jogo: int = TEMPO_EXTRA_JOGO_FAMILIAS):
         self._tempo_extra_jogo = tempo_extra_jogo
-        self._categoria = categoria.casefold() if categoria is not None else None
 
     def selecionar_obras(self, obras: list[Obra], tempo: int) -> tuple[Obra, ...]:
-        obras_filtradas = (
-            [obra for obra in obras if obra.categoria.casefold() == self._categoria]
-            if self._categoria is not None
-            else obras
-        )
         obras_com_jogo = [
             replace(obra, tempo_estimado=obra.tempo_estimado + self._tempo_extra_jogo)
-            for obra in obras_filtradas
+            for obra in obras
             if obra.tempo_estimado > 0
         ]
         return _selecionar_obras_por_tempo(
             obras_com_jogo,
             tempo,
-            exigir_destaque=self._categoria is None,
+            exigir_destaque=True,
         )
 
 
-def obter_estrategia(tema: str | None = None, perfil: str = "normal") -> EstrategiaRoteiro:
-    perfil_normalizado = perfil.strip().casefold()
-    if perfil_normalizado not in PERFIS_VALIDOS:
-        raise PerfilInvalidoError(
-            f"Perfil inválido: '{perfil}'. Escolha 'normal' ou 'familias'"
-        )
+ESTRATEGIAS_ROTEIRO: dict[
+    TipoRoteiro, Callable[[TemaRoteiro | None], EstrategiaRoteiro]
+] = {
+    TipoRoteiro.EXPRESS: lambda _tema: RoteiroExpressStrategy(),
+    TipoRoteiro.TEMATICO: RoteiroTematicoStrategy,
+    TipoRoteiro.FAMILIA: lambda _tema: RoteiroFamiliaStrategy(),
+}
 
-    categoria: str | None = None
-    if tema is not None:
-        categoria = _TEMAS_NORMALIZADOS.get(tema.strip().casefold())
-        if categoria is None:
-            temas = ", ".join(TEMAS_DISPONIVEIS)
-            raise TemaDesconhecidoError(
-                f"Tema desconhecido: '{tema}'. Temas disponíveis: {temas}"
-            )
 
-    if perfil_normalizado == "familias":
-        return EstrategiaRoteiroFamilias(categoria=categoria)
-    if categoria is not None:
-        return EstrategiaRoteiroTematico(categoria=categoria)
-    return EstrategiaRoteiroNormal()
+def obter_estrategia(
+    tipo: TipoRoteiro | str = TipoRoteiro.EXPRESS,
+    tema: TemaRoteiro | str | None = None,
+) -> EstrategiaRoteiro:
+    try:
+        tipo_enum = TipoRoteiro(tipo)
+    except ValueError as erro:
+        raise TipoRoteiroDesconhecidoError(
+            f"Tipo de roteiro desconhecido: '{tipo}'"
+        ) from erro
+
+    try:
+        tema_enum = TemaRoteiro(tema) if tema is not None else None
+    except ValueError as erro:
+        raise TemaDesconhecidoError(f"Tema desconhecido: '{tema}'") from erro
+
+    return ESTRATEGIAS_ROTEIRO[tipo_enum](tema_enum)

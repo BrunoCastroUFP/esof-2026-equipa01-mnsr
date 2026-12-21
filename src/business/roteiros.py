@@ -1,12 +1,13 @@
-"""Regras de negócio da geração de roteiros por tempo disponível, tema e perfil."""
+"""Regras de negócio da geração de roteiros por tempo disponível e estratégia."""
 
 from src.business.acervo import RepositorioObras
 from src.business.estrategias_roteiro import (
     EstrategiaRoteiro,
-    PerfilInvalidoError,
+    RoteiroExpressStrategy,
     RoteiroIndisponivelError,
     TemaDesconhecidoError,
-    obter_estrategia,
+    TemaObrigatorioError,
+    TipoRoteiroDesconhecidoError,
 )
 from src.business.modelos import Roteiro
 
@@ -17,11 +18,13 @@ __all__ = [
     "DURACOES_VALIDAS",
     "MENSAGEM_DURACAO_INVALIDA",
     "DuracaoInvalidaError",
-    "PerfilInvalidoError",
     "RoteiroIndisponivelError",
     "TemaDesconhecidoError",
+    "TemaObrigatorioError",
+    "TipoRoteiroDesconhecidoError",
     "ServicoRoteiros",
 ]
+
 
 class DuracaoInvalidaError(ValueError):
     """Lançada quando a duração pedida não é 30, 60 nem 90 minutos."""
@@ -30,23 +33,23 @@ class DuracaoInvalidaError(ValueError):
 class ServicoRoteiros:
     """Gera roteiros personalizados delegando a seleção a uma estratégia (Strategy)."""
 
-    def __init__(self, repositorio: RepositorioObras):
+    def __init__(
+        self,
+        repositorio: RepositorioObras,
+        estrategia: EstrategiaRoteiro | None = None,
+    ):
         self._repositorio = repositorio
+        self._estrategia = estrategia or RoteiroExpressStrategy()
 
     def gerar_roteiro(
         self,
         tempo: int,
-        tema: str | None = None,
-        perfil: str = "normal",
-        *,
         estrategia: EstrategiaRoteiro | None = None,
     ) -> Roteiro:
         if tempo not in DURACOES_VALIDAS:
             raise DuracaoInvalidaError(MENSAGEM_DURACAO_INVALIDA)
 
-        estrategia_ativa = (
-            estrategia if estrategia is not None else obter_estrategia(tema=tema, perfil=perfil)
-        )
+        estrategia_ativa = estrategia if estrategia is not None else self._estrategia
         obras = self._repositorio.listar_todas()
         roteiro_ordenado = estrategia_ativa.selecionar_obras(obras, tempo)
         tempo_total = sum(obra.tempo_estimado for obra in roteiro_ordenado)

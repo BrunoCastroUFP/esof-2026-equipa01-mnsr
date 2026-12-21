@@ -9,11 +9,11 @@ from src.business.roteiros import (
 )
 
 OBRAS_EXEMPLO = [
-    Obra("desterrado", "O Desterrado", "António Soares dos Reis", "S1", True, 15),
-    Obra("flor-agreste", "Flor Agreste", "António Soares dos Reis", "S1", False, 10),
-    Obra("infancia-de-caim", "Infância de Caim", "António Teixeira Lopes", "S2", True, 15),
-    Obra("casas-brancas", "Casas Brancas de Capri", "Henrique Pousão", "S3", True, 20),
-    Obra("autorretrato", "Autorretrato", "Aurélia de Souza", "S3", True, 20),
+    Obra("desterrado", "O Desterrado", "António Soares dos Reis", "S1", True, 15, "escultura"),
+    Obra("flor-agreste", "Flor Agreste", "António Soares dos Reis", "S1", False, 10, "escultura"),
+    Obra("infancia-de-caim", "Infância de Caim", "António Teixeira Lopes", "S2", True, 15, "escultura"),
+    Obra("casas-brancas", "Casas Brancas de Capri", "Henrique Pousão", "S3", True, 20, "pintura"),
+    Obra("autorretrato", "Autorretrato", "Aurélia de Souza", "S3", True, 20, "pintura"),
 ]
 
 
@@ -46,9 +46,30 @@ def test_gerar_roteiro_com_duracao_invalida_lanca_erro(tempo_invalido):
 def test_gerar_roteiro_sem_destaques_compativeis_lanca_erro():
     repositorio = create_autospec(RepositorioObras, instance=True)
     repositorio.listar_todas.return_value = [
-        Obra("flor-agreste", "Flor Agreste", "António Soares dos Reis", "S1", False, 10),
-        Obra("obra-longa", "Obra Longa", "Autor", "S2", True, 45),
+        Obra("flor-agreste", "Flor Agreste", "António Soares dos Reis", "S1", False, 10, "escultura"),
+        Obra("obra-longa", "Obra Longa", "Autor", "S2", True, 45, "escultura"),
     ]
 
     with pytest.raises(RoteiroIndisponivelError):
         ServicoRoteiros(repositorio).gerar_roteiro(30)
+
+
+class EstrategiaApenasAutorTeste:
+    """Estratégia definida apenas neste teste para provar o Princípio Aberto/Fechado (OCP)."""
+
+    def selecionar_obras(self, obras: list[Obra], tempo: int) -> tuple[Obra, ...]:
+        del tempo
+        return tuple(o for o in obras if o.autor == "Henrique Pousão")
+
+
+def test_estrategia_nova_entra_sem_mudar_servico_roteiros():
+    repositorio = create_autospec(RepositorioObras, instance=True)
+    repositorio.listar_todas.return_value = OBRAS_EXEMPLO
+    estrategia_nova = EstrategiaApenasAutorTeste()
+
+    roteiro_por_pedido = ServicoRoteiros(repositorio).gerar_roteiro(30, estrategia=estrategia_nova)
+    roteiro_por_construtor = ServicoRoteiros(repositorio, estrategia=estrategia_nova).gerar_roteiro(30)
+
+    assert [obra.id for obra in roteiro_por_pedido.obras] == ["casas-brancas"]
+    assert roteiro_por_pedido.tempo_total_estimado == 20
+    assert roteiro_por_construtor == roteiro_por_pedido

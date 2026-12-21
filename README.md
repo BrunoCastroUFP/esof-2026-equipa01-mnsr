@@ -206,45 +206,51 @@ esof-2026-equipa01-mnsr/
 
 ### O que faz cada ficheiro
 
-| Ficheiro                                     | Camada       | Responsabilidade                                                                                                                             |
-|----------------------------------------------|--------------|----------------------------------------------------------------------------------------------------------------------------------------------|
-| `src/main.py`                                | —            | Cria a aplicação FastAPI e regista as rotas. É o ponto de entrada (`uvicorn src.main:app`)                                                   |
+| Ficheiro | Camada | Responsabilidade |
+| --- | --- | --- |
+| `src/main.py` | — | Cria a aplicação FastAPI, regista as rotas com rate limiting, o middleware `X-Correlation-ID` e o handler de erros `sqlite3.Error` (`503`). É o ponto de entrada (`uvicorn src.main:app`) |
 | `src/config.py` | Configuração | Módulo único que lê e centraliza as variáveis de ambiente (`APP_ENV`, `LLM_API_KEY`, `LLM_LOCAL_URL`) |
-| `src/presentation/obras_api.py`              | Apresentação | Rota `GET /api/obras` e o modelo `ObraResposta`, que define os campos que saem na API                                                        |
-| `src/presentation/roteiros_api.py`           | Apresentação | Rota `POST /api/roteiros` e os modelos de pedido e resposta do roteiro; devolve 200, 400 ou 422                                              |
-| `src/presentation/desafios_api.py`           | Apresentação | Rota `POST /api/desafios/validar`: valida o pedido e responde 200, 404 ou 422                                                                |
-| `src/presentation/dependencias.py`           | Apresentação | Monta os serviços com os repositórios reais (acervo, roteiros e caça ao tesouro); abre e fecha a ligação à base de dados em cada pedido      |
-| `src/presentation/rate_limit.py` | Apresentação | Implementação do limitador de pedidos por IP (`HTTP 429` + `Retry-After`) |
-| `src/business/modelos.py`                    | Negócio      | Modelos de domínio partilhados pelas camadas, como a `Obra` e o `Roteiro`                                                                    |
-| `src/business/acervo.py`                     | Negócio      | `ServicoAcervo` (regras do acervo) e `RepositorioObras` (a interface que a persistência cumpre)                                              |
-| `src/business/roteiros.py`                   | Negócio      | `ServicoRoteiros`: valida a duração (30, 60 ou 90 min) e seleciona o roteiro otimizado com pelo menos uma obra de destaque (US-01)           |
-| `src/business/caca_tesouro.py` | Negócio | `ValidadorQRCode` (os 3 cenários da US-02), `RepositorioCacaTesouro` (a interface que a persistência cumpre), os tipos de desafio e a `DesafioFactory` (padrão Factory Method) |
-| `src/business/validador_recompensa.py`       | Negócio      | `ValidadorRecompensa`: decide a medalha "Explorador" e o voucher de 10 % à 3.ª obra do desafio (US-08, cenário 1). Não emite o voucher |
+| `src/logging_config.py` | Transversal | Configura o logging estruturado em JSON (`JsonFormatter`) com nível por ambiente e *Correlation ID* isolado por pedido |
+| `src/presentation/obras_api.py` | Apresentação | Rota `GET /api/obras` e o modelo `ObraResposta`, que define os campos que saem na API |
+| `src/presentation/roteiros_api.py` | Apresentação | Rota `POST /api/roteiros` e modelos de pedido/resposta (`PedidoRoteiro` com `TipoRoteiro`, `TemaRoteiro` e `extra="forbid"`); devolve `200`, `400` (duração inválida ou roteiro indisponível) ou `422` (apenas pedidos mal formados) |
+| `src/presentation/desafios_api.py` | Apresentação | Rota `POST /api/desafios/validar`: valida o pedido e responde `200`, `404` ou `422` |
+| `src/presentation/dependencias.py` | Apresentação | Monta os serviços com os repositórios reais (acervo, roteiros e caça ao tesouro); abre e fecha a ligação à base de dados em cada pedido |
+| `src/presentation/rate_limit.py` | Apresentação | `LimitadorPedidos`: limita pedidos em memória por IP real (`request.client.host`), devolvendo `HTTP 429` + `Retry-After` |
+| `src/business/modelos.py` | Negócio | Modelos de domínio partilhados pelas camadas, como `Obra` (com `categoria`) e `Roteiro` |
+| `src/business/acervo.py` | Negócio | `ServicoAcervo` (regras do acervo) e `RepositorioObras` (a interface que a persistência cumpre) |
+| `src/business/roteiros.py` | Negócio | `ServicoRoteiros`: valida a duração (30, 60 ou 90 min) e delega a seleção das obras à `EstrategiaRoteiro` recebida (US-01) |
+| `src/business/estrategias_roteiro.py` | Negócio | Padrão Strategy dos roteiros (`EstrategiaRoteiro`, `RoteiroExpressStrategy`, `RoteiroTematicoStrategy` e `RoteiroFamiliaStrategy`), listas fechadas `TipoRoteiro`/`TemaRoteiro` (`Enum`) e seleção por dicionário (`ESTRATEGIAS_ROTEIRO`) sem `if/elif` |
+| `src/business/caca_tesouro.py` | Negócio | `ValidadorQRCode` (os 3 cenários da US-02), `RepositorioCacaTesouro` (interface da persistência), tipos de desafio e `DesafioFactory` (padrão Factory Method) |
+| `src/business/validador_recompensa.py` | Negócio | `ValidadorRecompensa`: decide a medalha "Explorador" e o direito ao voucher de 10 % à 3.ª obra do desafio (US-08, cenário 1). Não emite o voucher |
 | `src/business/vouchers.py` | Negócio | `ServicoVouchers`: emite um voucher por sessão a partir da 3.ª obra, válido até ao fecho do museu, e resgata-o uma só vez (US-08) |
-| `src/business/estrategias_roteiro.py`       | Negócio      | Padrão Strategy dos roteiros (`EstrategiaRoteiroNormal`, `EstrategiaRoteiroTematico` e `EstrategiaRoteiroFamilias`), temas válidos e validação de tema/perfil |
-| `src/persistence/base_dados.py`              | Persistência | Caminho da base de dados SQLite e abertura das ligações                                                                                      |
-| `src/persistence/obra_repository.py`         | Persistência | `ObraRepositorySQLite`: o único sítio com SQL das obras, sempre parametrizado                                                                |
-| `src/persistence/caca_tesouro_repository.py` | Persistência | `CacaTesouroRepositorySQLite`: QR Codes do desafio e descobertas por sessão, com SQL parametrizado                                           |
-| `scripts/carregar_acervo.py`                 | Apoio        | Lê `data/acervo.json` e grava as obras na base de dados (`python -m scripts.carregar_acervo`)                                                |
-| `scripts/carregar_desafio.py`                | Apoio        | Lê `data/desafio_qr.json` e grava os QR Codes na base de dados (`python -m scripts.carregar_desafio`)                                        |
-| `scripts/verificar.py`                       | Apoio        | Corre o pylint, os testes com cobertura e o pip-audit, como o CI (`python -m scripts.verificar`)                                             |
-| `data/acervo.json`                           | Dados        | Obras de exemplo do acervo do MNSR (as salas são fictícias)                                                                                  |
-| `data/desafio_qr.json`                       | Dados        | QR Codes do desafio: código, obra e pontos. Códigos gerados com `secrets`                                                                    |
-| `tests/unit/`                                | Testes       | Testam o negócio isolado, com um repositório falso (mock)                                                                                    |
-| `tests/integration/`                         | Testes       | Testam o repositório com um SQLite em memória                                                                                                |
-| `tests/e2e/`                                 | Testes       | Fazem pedidos HTTP à API com o `TestClient`                                                                                                  |
+| `src/business/calculador_afluencia.py` | Negócio | `CalculadorAfluencia` e `Sala`: calcula o nível de afluência (Baixa/Média/Elevada) e a ocupação total entre salas contíguas evitando ciclos |
+| `src/business/servico_assistente_ia.py` | Negócio | `ServicoAssistenteIA` e protocolo `ClienteRAG`: gere histórico em memória limitado a 10 trocas por sessão anónima (UUID v4) e liberta-o ao fechar |
+| `src/persistence/base_dados.py` | Persistência | Caminho da base de dados SQLite e abertura das ligações |
+| `src/persistence/obra_repository.py` | Persistência | `ObraRepositorySQLite`: o único sítio com SQL das obras, com lista de colunas centralizada (`COLUNAS`) e queries parametrizadas |
+| `src/persistence/caca_tesouro_repository.py` | Persistência | `CacaTesouroRepositorySQLite`: QR Codes do desafio, descobertas por sessão e vouchers, com SQL parametrizado |
+| `scripts/carregar_acervo.py` | Apoio | Lê `data/acervo.json` e grava as obras na base de dados (`python -m scripts.carregar_acervo`) |
+| `scripts/carregar_desafio.py` | Apoio | Lê `data/desafio_qr.json` e grava os QR Codes na base de dados (`python -m scripts.carregar_desafio`) |
+| `scripts/verificar.py` | Apoio | Corre o pylint, os testes com cobertura e o pip-audit, como o CI (`python -m scripts.verificar`) |
+| `data/acervo.json` | Dados | Obras de exemplo do acervo do MNSR (as salas são fictícias) |
+| `data/desafio_qr.json` | Dados | QR Codes do desafio: código, obra e pontos. Códigos gerados com `secrets` |
+| `tests/unit/` | Testes | Testam o negócio e regras isoladas (estratégias, roteiros, desafios, recompensas, vouchers, afluência, logging, config e rate limit) com mocks |
+| `tests/integration/` | Testes | Testam repositórios e serviços integrados com SQLite em memória, scripts de carga e histórico do assistente de IA |
+| `tests/e2e/` | Testes | Fazem pedidos HTTP à API inteira com `TestClient` (obras, roteiros, desafios, observabilidade e rate limit) |
 | `.env.example` | Configuração | Referência apenas com os nomes das variáveis de ambiente (sem valores secretos) |
 | `.github/workflows/ci.yml` | CI | Em cada push e PR: **Gitleaks** (`fetch-depth: 0`, fixado por SHA), lint, testes, cobertura ≥ 80 % e auditoria das dependências (`pip-audit`) |
-| `pyproject.toml`                             | Configuração | Opções do pytest e do pylint                                                                                                                 |
-| `requirements.txt`                           | Configuração | Versões exatas de todas as dependências                                                                                                      |
-| `docs/adr/`                                  | Documentação | Decisões de arquitetura (ADR-001 a ADR-004)                                                                                                  |
-| `docs/ARQUITETURA.md`                        | Documentação | Camadas e diagramas UML de classes e de sequência                                                                                            |
+| `pyproject.toml` | Configuração | Opções do pytest, cobertura e pylint |
+| `requirements.txt` | Configuração | Versões exatas de todas as dependências |
+| `CONTRIBUTING.md` | Documentação | Convenção de mensagens de commit (Conventional Commits) |
+| `docs/adr/` | Documentação | Decisões de arquitetura (ADR-001 a ADR-004) |
+| `docs/ARQUITETURA.md` | Documentação | Camadas e diagramas UML de classes e de sequência |
 | `docs/SEGURANCA.md` | Documentação | Ativos críticos, tabela STRIDE, controlos implementados vs. previstos e resultados de auditoria |
-| `docs/AI_LOG.md`                             | Documentação | Registo de cada uso de IA e da validação feita                                                                                               |
-| `docs/CARTA_IA.md`                           | Documentação | Regras da equipa para o uso de IA                                                                                                            |
-| `docs/EQUIPA.md`                             | Documentação | Elementos da equipa e funções                                                                                                                |
-| `docs/DOD.md`                                | Documentação | Definition of Done acordada pela equipa                                                                                                      |
-| `.github/pull_request_template.md`           | GitHub       | Modelo automático para novos Pull Requests com resumo, issue e checklist DoD                                                                 |
+| `docs/AI_LOG.md` | Documentação | Registo de cada uso de IA e da validação feita |
+| `docs/CARTA_IA.md` | Documentação | Regras da equipa para o uso de IA |
+| `docs/EQUIPA.md` | Documentação | Elementos da equipa e funções |
+| `docs/DOD.md` | Documentação | Definition of Done acordada pela equipa |
+| `docs/DIAGNOSTICO.md` | Documentação | Diagnóstico, testes falsificáveis e correção dos Bugs A e B |
+| `docs/RETROSPECTIVA_S1.md` | Documentação | Retrospetiva do Sprint 1 |
+| `.github/pull_request_template.md` | GitHub | Modelo automático para novos Pull Requests com resumo, issue e checklist DoD |                                                             |
 
 - Uma regra nova vai para `src/business/`
 - uma consulta nova à base de dados para `src/persistence/`

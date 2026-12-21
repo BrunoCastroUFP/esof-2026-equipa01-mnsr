@@ -2,16 +2,23 @@
 
 import logging
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
+from src.business.estrategias_roteiro import (
+    TemaRoteiro,
+    TipoRoteiro,
+    obter_estrategia,
+)
 from src.business.roteiros import (
     DuracaoInvalidaError,
-    PerfilInvalidoError,
     RoteiroIndisponivelError,
     ServicoRoteiros,
     TemaDesconhecidoError,
+    TemaObrigatorioError,
+    TipoRoteiroDesconhecidoError,
 )
 from src.presentation.dependencias import obter_servico_roteiros
 from src.presentation.obras_api import ObraResposta
+
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api", tags=["roteiros"])
 
@@ -20,8 +27,14 @@ class PedidoRoteiro(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     tempo: int
-    tema: str | None = None
-    perfil: str = "normal"
+    tipo: TipoRoteiro = TipoRoteiro.EXPRESS
+    tema: TemaRoteiro | None = None
+
+    @model_validator(mode="after")
+    def validar_tema_para_tipo_tematico(self) -> "PedidoRoteiro":
+        if self.tipo == TipoRoteiro.TEMATICO and self.tema is None:
+            raise ValueError("O campo 'tema' é obrigatório quando 'tipo' é 'tematico'")
+        return self
 
 
 class ObraRoteiroResposta(ObraResposta):
@@ -44,15 +57,16 @@ def gerar_roteiro(
     servico: ServicoRoteiros = Depends(obter_servico_roteiros),
 ) -> RoteiroResposta:
     try:
-        roteiro = servico.gerar_roteiro(
-            tempo=pedido.tempo,
-            tema=pedido.tema,
-            perfil=pedido.perfil,
-        )
-    except (DuracaoInvalidaError, TemaDesconhecidoError, PerfilInvalidoError) as erro:
+        estrategia = obter_estrategia(tipo=pedido.tipo, tema=pedido.tema)
+        roteiro = servico.gerar_roteiro(tempo=pedido.tempo, estrategia=estrategia)
+    except (
+        DuracaoInvalidaError,
+        RoteiroIndisponivelError,
+        TipoRoteiroDesconhecidoError,
+        TemaDesconhecidoError,
+        TemaObrigatorioError,
+    ) as erro:
         raise HTTPException(status_code=400, detail=str(erro)) from erro
-    except RoteiroIndisponivelError as erro:
-        raise HTTPException(status_code=422, detail=str(erro)) from erro
 
     logger.info(
         "Roteiro emitido: %d min pedidos, %d obras, %d min estimados",
