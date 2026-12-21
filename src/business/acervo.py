@@ -3,12 +3,18 @@
 from typing import Protocol
 from src.business.modelos import Obra
 
+MAX_TAMANHO_AUTOR = 100
+
+class AutorInvalidoError(ValueError):
+    """Lançada quando o autor está vazio ou excede o tamanho máximo permitido."""
 
 # Protocol é o equivalente a uma interface em Java
 class RepositorioObras(Protocol):
     # ... quer dizer que aqui não há implementação: só a assinatura.
     # A implementação real está na camada de persistência
     def listar_todas(self) -> list[Obra]: ...
+
+    def listar_por_autor(self, autor: str) -> list[Obra]: ...
 
 
 class ServicoAcervo:
@@ -28,5 +34,18 @@ class ServicoAcervo:
         # independentemente da ordem devolvida pelo repositório.
         return sorted(
             self._repositorio.listar_todas(),
+            key=lambda obra: obra.titulo.casefold(),
+        )
+
+    def pesquisar_por_autor(self, autor: str) -> list[Obra]:
+        autor_limpo = autor.strip()
+        if not autor_limpo:
+            raise AutorInvalidoError("O nome do autor não pode estar vazio.")
+        if len(autor) > MAX_TAMANHO_AUTOR:
+            raise AutorInvalidoError(
+                f"O nome do autor excede o máximo de {MAX_TAMANHO_AUTOR} caracteres."
+            )
+        return sorted(
+            self._repositorio.listar_por_autor(autor_limpo),
             key=lambda obra: obra.titulo.casefold(),
         )
