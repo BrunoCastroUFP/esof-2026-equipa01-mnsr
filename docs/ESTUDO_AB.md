@@ -10,7 +10,7 @@
 | --- |-------------------------------------|-------------------------|
 | **Branch** | `feat/64-pesquisa-autor-sem-ia`     | `feat/64-pesquisa-autor-com-ia` |
 | **Tempo gasto (min)** | `37:52`                             | `06:30`                 |
-| **Linhas alteradas / adicionadas (`src/` e `tests/`)** | `3 files changed, 33 insertions(+)` | `11 files changed, 196 insertions(+)<br/>` |
+| **Linhas alteradas / adicionadas (`src/` e `tests/`)** | `3 files changed, 33 insertions(+)` | `11 files changed, 196 insertions(+)` |
 | **Cobertura de testes (`%`)** | `98.54` *(133 passed, 10 failed)`   | `98.54`       |
 | **Pontuação Pylint (`src/`)** | `10.00`                             | `10.00`            |
 | **Defeitos encontrados na revisão** | `2`                                 | `0`                     |
