@@ -48,10 +48,8 @@ class ObraRepositorySQLite:
         )
         self._ligacao.commit()
 
-    def listar_todas(self) -> list[Obra]:
-        linhas = self._ligacao.execute(
-            f"SELECT {COLUNAS_SQL} FROM obras ORDER BY titulo"
-        ).fetchall()
+    @staticmethod
+    def _linhas_para_obras(linhas: list[tuple]) -> list[Obra]:
         # Converte cada linha da tabela numa Obra: o resto da app nunca vê SQL
         return [
             Obra(
@@ -65,3 +63,17 @@ class ObraRepositorySQLite:
             )
             for obra_id, titulo, autor, sala_id, destaque, tempo_estimado, categoria in linhas
         ]
+
+    def listar_todas(self) -> list[Obra]:
+        linhas = self._ligacao.execute(
+            f"SELECT {COLUNAS_SQL} FROM obras ORDER BY titulo"
+        ).fetchall()
+        return self._linhas_para_obras(linhas)
+
+    def listar_por_autor(self, autor: str) -> list[Obra]:
+        # SQL parametrizado (?): o valor nunca é concatenado na query
+        linhas = self._ligacao.execute(
+            f"SELECT {COLUNAS_SQL} FROM obras WHERE autor = ? ORDER BY titulo",
+            (autor,),
+        ).fetchall()
+        return self._linhas_para_obras(linhas)
