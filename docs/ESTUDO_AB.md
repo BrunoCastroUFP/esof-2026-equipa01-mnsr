@@ -17,5 +17,5 @@
 
 ## Análise da Revisão e Decisão
 - **Defeitos identificados na Dupla A:** `<descrever o que foi detetado no PR/revisão>`
-- **Defeitos identificados na Dupla B:** `<descrever o que foi detetado no PR/revisão>`
+- **Defeitos identificados na Dupla B:** `Nada.`
 - **Versão integrada na `main`:** `<indicar qual das duas branches foi escolhida para merge e justificar com base na clareza, cobertura, simplicidade e ausência de defeitos>`
