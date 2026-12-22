@@ -151,12 +151,14 @@ def obter_estrategia(
         tipo_enum = TipoRoteiro(tipo)
     except ValueError as erro:
         raise TipoRoteiroDesconhecidoError(
-            f"Tipo de roteiro desconhecido: '{tipo}'"
+            "Tipo de roteiro desconhecido: escolha express, tematico ou familia"
         ) from erro
 
     try:
         tema_enum = TemaRoteiro(tema) if tema is not None else None
     except ValueError as erro:
-        raise TemaDesconhecidoError(f"Tema desconhecido: '{tema}'") from erro
+        raise TemaDesconhecidoError(
+            "Tema de roteiro desconhecido: escolha escultura, pintura ou ceramica"
+        ) from erro
 
     return ESTRATEGIAS_ROTEIRO[tipo_enum](tema_enum)
