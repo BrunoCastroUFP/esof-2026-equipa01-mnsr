@@ -7,13 +7,13 @@
 ## Tabela Comparativa (Ficha 12)
 
 | Métrica | Dupla A — Sem IA (Blocos A e C) | Dupla B — Com IA (Blocos B e D) |
-| --- | --- | --- |
+| --- | --- |-------------------------|
 | **Branch** | `feat/64-pesquisa-autor-sem-ia` | `feat/64-pesquisa-autor-com-ia` |
-| **Tempo gasto (min)** | `<preencher tempo real>` | `<preencher tempo real>` |
-| **Linhas alteradas / adicionadas (`src/` e `tests/`)** | `<preencher via git diff --stat main...HEAD>` | `<preencher via git diff --stat main...HEAD>` |
-| **Cobertura de testes (`%`)** | `<preencher com saída do pytest --cov>` | `<preencher com saída do pytest --cov>` |
-| **Pontuação Pylint (`src/`)** | `<preencher com saída do pylint>` | `<preencher com saída do pylint>` |
-| **Defeitos encontrados na revisão** | `<listar defeitos ou 0>` | `<listar defeitos ou 0>` |
+| **Tempo gasto (min)** | `<preencher tempo real>` | `06:30`                 |
+| **Linhas alteradas / adicionadas (`src/` e `tests/`)** | `<preencher via git diff --stat main...HEAD>` | `11 files changed, 196 insertions(+), 10 deletions(-)<br/>` |
+| **Cobertura de testes (`%`)** | `<preencher com saída do pytest --cov>` | `98.54`       |
+| **Pontuação Pylint (`src/`)** | `<preencher com saída do pylint>` | `10.00`            |
+| **Defeitos encontrados na revisão** | `<listar defeitos ou 0>` | `0`                     |
 
 ## Análise da Revisão e Decisão
 - **Defeitos identificados na Dupla A:** `<descrever o que foi detetado no PR/revisão>`
