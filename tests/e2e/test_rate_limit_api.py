@@ -35,6 +35,7 @@ def fixture_client_mocked():
         ("GET", "/api/obras", None),
         ("POST", "/api/roteiros", {"tempo": 30}),
         ("POST", "/api/desafios/validar", {}),
+        ("POST", "/api/assistente/perguntas", {}),
     ],
 )
 def test_rotas_devolvem_429_com_retry_after_e_ignoram_x_forwarded_for(

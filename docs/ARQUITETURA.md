@@ -261,35 +261,36 @@ sequenceDiagram
     end
   end
 ```
-### US-03 (Assistente de IA — resposta baseada no acervo; fluxo previsto)
+### US-03 (Assistente virtual — resposta baseada no acervo)
+
+O `ClienteRAGLocal` devolve o próprio excerto verificado, sem LLM. Um cliente com LLM pode
+substituí-lo sem mudar o serviço, porque ambos cumprem o protocolo `ClienteRAG`.
+A interface (`AssistenteView`) continua prevista e fora da v1 (ADR-006).
 
 ```mermaid
 sequenceDiagram
   autonumber
   actor Visitante
-  participant UI as AssistenteView (Apresentação)
-  participant API as AssistenteController (Apresentação)
+  participant API as assistente_api (Apresentação)
   participant Srv as ServicoAssistenteIA (Negócio)
-  participant RAG as ClienteRAG
-  participant Acervo as Fontes verificáveis do acervo
+  participant RAG as ClienteRAGLocal (Negócio)
 
-  Visitante->>UI: Faz uma pergunta sobre uma obra
-  UI->>API: Envia pergunta e UUID v4 anónimo da sessão
-  API->>Srv: obter_informacao(sessao_id, pergunta)
-  Srv->>RAG: consultar(pergunta, histórico da sessão)
-  RAG->>Acervo: Procurar informação relevante
-  alt Existe fonte suficiente
-    Acervo-->>RAG: Excerto(s) e referência(s)
-    RAG-->>Srv: Resposta fundamentada e fontes
-    Srv-->>API: Resposta e fontes
-    API-->>UI: 200 (resposta e fontes)
-    UI-->>Visitante: Apresenta a resposta com as fontes
-  else Não existe fonte suficiente
-    Acervo-->>RAG: Nenhuma fonte relevante
-    RAG-->>Srv: "Não sei responder com a informação disponível."
-    Srv-->>API: Resposta sem especulação
-    API-->>UI: 200 (resposta sem fonte)
-    UI-->>Visitante: Informa que não sabe
+  Note over RAG: Índice em memória, criado no primeiro pedido a partir do SQLite
+  Visitante->>API: POST /api/assistente/perguntas (sessao_id, pergunta, obra_id opcional)
+  API->>Srv: obter_informacao(sessao_id, pergunta, obra_id)
+  Srv->>RAG: consultar(pergunta, histórico da sessão, obra_id)
+  RAG->>RAG: Identificar o assunto e pontuar os excertos
+  alt Existe um excerto relevante
+    RAG-->>Srv: respondida (texto e fontes)
+  else A pergunta não é sobre o museu
+    RAG-->>Srv: fora_de_ambito (até 3 perguntas sugeridas)
+  else Não se sabe de que obra se fala
+    RAG-->>Srv: obra_por_identificar
+  else A base de conhecimento não tem a resposta
+    RAG-->>Srv: sem_informacao ("Não sei responder com a informação disponível.")
   end
+  Srv->>Srv: Guardar a troca no histórico (máximo de 10 por sessão)
+  Srv-->>API: RespostaAssistente
+  API-->>Visitante: 200 (tipo, texto, fontes, sugestoes)
 ```
 ---

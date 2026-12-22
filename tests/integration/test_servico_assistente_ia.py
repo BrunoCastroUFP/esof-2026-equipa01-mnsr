@@ -5,14 +5,19 @@ from unittest.mock import create_autospec
 
 import pytest
 
+from src.business.modelos import RespostaAssistente, TipoResposta
 from src.business.servico_assistente_ia import ServicoAssistenteIA, ClienteRAG
+
+
+def criar_resposta(texto):
+    return RespostaAssistente(TipoResposta.RESPONDIDA, texto)
 
 
 def test_consultar_obra_com_mock():
     # Configuração do Mock
     cliente_rag_mock= create_autospec(ClienteRAG)
     resposta_esperada= 'Escultura em mármore de António Soares dos Reis (1872).'
-    cliente_rag_mock.consultar.return_value = resposta_esperada
+    cliente_rag_mock.consultar.return_value = criar_resposta(resposta_esperada)
 
     # Injetar o Mock no serviço
     servico = ServicoAssistenteIA(cliente_rag=cliente_rag_mock)
@@ -20,16 +25,16 @@ def test_consultar_obra_com_mock():
     resposta = servico.obter_informacao(sessao_id, 'O Desterro')
 
     # Verificar se o Mock foi usado corretamente
-    cliente_rag_mock.consultar.assert_called_once_with('O Desterro', ())
-    assert resposta == 'Escultura em mármore de António Soares dos Reis (1872).'
+    cliente_rag_mock.consultar.assert_called_once_with('O Desterro', (), None)
+    assert resposta.texto == 'Escultura em mármore de António Soares dos Reis (1872).'
 
 
 def test_fechar_sessao_apaga_historico_antes_da_consulta_seguinte():
     cliente_rag_mock = create_autospec(ClienteRAG)
     cliente_rag_mock.consultar.side_effect = [
-        "Resposta 1",
-        "Resposta 2",
-        "Resposta após fechar",
+        criar_resposta("Resposta 1"),
+        criar_resposta("Resposta 2"),
+        criar_resposta("Resposta após fechar"),
     ]
     servico = ServicoAssistenteIA(cliente_rag=cliente_rag_mock)
     sessao_id = uuid4()
@@ -49,9 +54,9 @@ def test_fechar_sessao_apaga_historico_antes_da_consulta_seguinte():
 def test_historico_isolado_por_sessao_anonima():
     cliente_rag_mock = create_autospec(ClienteRAG)
     cliente_rag_mock.consultar.side_effect = [
-        "Resposta A",
-        "Resposta B",
-        "Resposta A2",
+        criar_resposta("Resposta A"),
+        criar_resposta("Resposta B"),
+        criar_resposta("Resposta A2"),
     ]
     servico = ServicoAssistenteIA(cliente_rag=cliente_rag_mock)
     sessao_a = uuid4()
@@ -76,7 +81,9 @@ def test_sessao_recusa_identificadores_que_nao_sejam_uuid_v4():
 
 def test_historico_tem_no_maximo_dez_trocas():
     cliente_rag_mock = create_autospec(ClienteRAG)
-    cliente_rag_mock.consultar.side_effect = lambda pergunta, historico: f"Resposta {pergunta}"
+    cliente_rag_mock.consultar.side_effect = lambda pergunta, historico, obra_id: (
+        criar_resposta(f"Resposta {pergunta}")
+    )
     servico = ServicoAssistenteIA(cliente_rag=cliente_rag_mock)
     sessao_id = uuid4()
 
@@ -91,8 +98,8 @@ def test_historico_tem_no_maximo_dez_trocas():
 
 def test_fechar_sessao_liberta_memoria_do_historico():
     class ClienteRAGSemEstado:
-        def consultar(self, pergunta, historico=()):
-            return f"Resposta a {pergunta} ({len(historico)} trocas)"
+        def consultar(self, pergunta, historico=(), obra_id=None):
+            return criar_resposta(f"Resposta a {pergunta} ({len(historico)} trocas)")
 
     servico = ServicoAssistenteIA(cliente_rag=ClienteRAGSemEstado())
     sessao_id = uuid4()
@@ -110,3 +117,19 @@ def test_fechar_sessao_liberta_memoria_do_historico():
         tracemalloc.stop()
 
     assert memoria_antes - memoria_depois > 1_000_000
+
+
+def test_sessao_mais_antiga_sai_quando_se_atinge_o_maximo():
+    cliente_rag_mock = create_autospec(ClienteRAG)
+    cliente_rag_mock.consultar.return_value = criar_resposta("Resposta")
+    servico = ServicoAssistenteIA(cliente_rag=cliente_rag_mock, max_sessoes=2)
+    antiga, recente, nova = uuid4(), uuid4(), uuid4()
+
+    servico.obter_informacao(antiga, "Pergunta")
+    servico.obter_informacao(recente, "Pergunta")
+    servico.obter_informacao(nova, "Pergunta")
+
+    servico.obter_informacao(recente, "Outra")
+    assert cliente_rag_mock.consultar.call_args.args[1] == (("Pergunta", "Resposta"),)
+    servico.obter_informacao(antiga, "Outra")
+    assert cliente_rag_mock.consultar.call_args.args[1] == ()

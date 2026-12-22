@@ -111,6 +111,10 @@ Para definir uma variável no terminal antes de arrancar a API:
 # Pode correr-se outra vez sem duplicar nada nem apagar as descobertas.
 .venv\Scripts\python -m scripts.carregar_desafio
 
+# Carrega a base de conhecimento do assistente virtual (data/base_conhecimento.json).
+# Correr de novo sempre que o ficheiro mudar e reiniciar a API, que a guarda em memória.
+.venv\Scripts\python -m scripts.carregar_conhecimento
+
 # Arranca a API em [http://127.0.0.1:8000](http://127.0.0.1:8000) com o uvicorn. "src.main:app" é o objeto app do ficheiro src/main.py.
 # --reload reinicia o servidor sozinho sempre que um ficheiro .py muda (só para desenvolvimento). Para parar: Ctrl+C.
 .venv\Scripts\python -m uvicorn src.main:app --reload --port 8000
@@ -124,6 +128,10 @@ python -m scripts.carregar_acervo
 # Cria as tabelas da caça ao tesouro e guarda os QR Codes de data/desafio_qr.json.
 # Pode correr-se outra vez sem duplicar nada nem apagar as descobertas.
 python -m scripts.carregar_desafio
+
+# Carrega a base de conhecimento do assistente virtual (data/base_conhecimento.json).
+# Correr de novo sempre que o ficheiro mudar e reiniciar a API, que a guarda em memória.
+python -m scripts.carregar_conhecimento
 
 # Arranca a API em http://127.0.0.1:8000 com o uvicorn. "src.main:app" é o objeto app do ficheiro src/main.py.
 # --reload reinicia o servidor sozinho sempre que um ficheiro .py muda (só para desenvolvimento). Para parar: Ctrl+C.
@@ -188,6 +196,40 @@ Usa um **UUID v4** válido em `sessao_id` e um código QR existente em `data/des
      }
 ```
 
+## Exemplo3: Perguntar ao assistente virtual (`POST /api/assistente/perguntas`)
+O `obra_id` é opcional: vai preenchido quando a pergunta é feita no ecrã de uma obra.
+### Pedido
+```json
+{
+  "sessao_id": "550e8400-e29b-41d4-a716-446655440000",
+  "pergunta": "Qual o significado dos símbolos neste quadro?",
+  "obra_id": "autorretrato-aurelia-de-souza"
+}
+```
+### Resposta (200 OK)
+```json
+{
+  "tipo": "respondida",
+  "texto": "O museu descreve o retrato como enigmático e inquietante: o rosto parece uma máscara e deixa em dúvida se a pintora se quer ou não revelar. A obra afasta-se das convenções do século XIX e é considerada uma obra-prima do autorretrato em Portugal.",
+  "fontes": [
+    {
+      "titulo": "Museu Nacional Soares dos Reis — ficha da obra «Autorretrato de Aurélia de Souza»",
+      "url": "https://museusoaresdosreis.gov.pt/colecao/self-portrait-of-aurelia-de-souza/?lang=en"
+    }
+  ],
+  "sugestoes": []
+}
+```
+
+| `tipo` | Quando acontece |
+| --- | --- |
+| `respondida` | Há um excerto que responde; `fontes` traz pelo menos uma |
+| `fora_de_ambito` | A pergunta não é sobre o museu; `sugestoes` traz 2 ou 3 perguntas |
+| `obra_por_identificar` | A pergunta é sobre uma obra, mas não se sabe qual |
+| `sem_informacao` | É sobre o museu, mas a base de conhecimento não tem a resposta |
+
+`DELETE /api/assistente/sessoes/{sessao_id}` apaga o histórico da conversa (`204`).
+
 ### O que significa a resposta `429 Too Many Requests`?
 
 As rotas principais da API aplicam **limite de pedidos (*rate limiting*) em memória por IP real da ligação** (`request.client.host`, ignorando cabeçalhos `X-Forwarded-For`). Se um cliente ultrapassar o limite configurado numa janela de tempo, a API devolve:
@@ -231,6 +273,7 @@ esof-2026-equipa01-mnsr/
 | `src/presentation/obras_api.py` | Apresentação | Rota `GET /api/obras` e o modelo `ObraResposta`, que define os campos que saem na API |
 | `src/presentation/roteiros_api.py` | Apresentação | Rota `POST /api/roteiros` e modelos de pedido/resposta (`PedidoRoteiro` com `TipoRoteiro`, `TemaRoteiro` e `extra="forbid"`); devolve `200`, `400` (duração inválida ou roteiro indisponível) ou `422` (apenas pedidos mal formados) |
 | `src/presentation/desafios_api.py` | Apresentação | Rota `POST /api/desafios/validar`: valida o pedido e responde `200`, `404` ou `422` |
+| `src/presentation/assistente_api.py` | Apresentação | Rotas `POST /api/assistente/perguntas` e `DELETE /api/assistente/sessoes/{sessao_id}` (US-03); responde `200`, `204`, `404` ou `422` e nunca escreve a pergunta nos logs |
 | `src/presentation/dependencias.py` | Apresentação | Monta os serviços com os repositórios reais (acervo, roteiros e caça ao tesouro); abre e fecha a ligação à base de dados em cada pedido |
 | `src/presentation/rate_limit.py` | Apresentação | `LimitadorPedidos`: limita pedidos em memória por IP real (`request.client.host`), devolvendo `HTTP 429` + `Retry-After` |
 | `src/business/modelos.py` | Negócio | Modelos de domínio partilhados pelas camadas, como `Obra` (com `categoria`) e `Roteiro` |
@@ -242,14 +285,18 @@ esof-2026-equipa01-mnsr/
 | `src/business/vouchers.py` | Negócio | `ServicoVouchers`: emite um voucher por sessão a partir da 3.ª obra, válido até ao fecho do museu, e resgata-o uma só vez (US-08) |
 | `src/business/calculador_afluencia.py` | Negócio | `CalculadorAfluencia` e `Sala`: calcula o nível de afluência (Baixa/Média/Elevada) e a ocupação total entre salas contíguas evitando ciclos |
 | `src/business/servico_assistente_ia.py` | Negócio | `ServicoAssistenteIA` e protocolo `ClienteRAG`: gere histórico em memória limitado a 10 trocas por sessão anónima (UUID v4) e liberta-o ao fechar |
+| `src/business/cliente_rag_local.py` | Negócio | `ClienteRAGLocal`: identifica a obra, o autor ou o museu na pergunta, escolhe o excerto mais relevante da base de conhecimento e devolve-o com a fonte, sem LLM (US-03) |
 | `src/persistence/base_dados.py` | Persistência | Caminho da base de dados SQLite e abertura das ligações |
 | `src/persistence/obra_repository.py` | Persistência | `ObraRepositorySQLite`: o único sítio com SQL das obras, com lista de colunas centralizada (`COLUNAS`) e queries parametrizadas |
 | `src/persistence/caca_tesouro_repository.py` | Persistência | `CacaTesouroRepositorySQLite`: QR Codes do desafio, descobertas por sessão e vouchers, com SQL parametrizado |
+| `src/persistence/conhecimento_repository.py` | Persistência | `ConhecimentoRepositorySQLite`: excertos da base de conhecimento do assistente e respetivas fontes |
 | `scripts/carregar_acervo.py` | Apoio | Lê `data/acervo.json` e grava as obras na base de dados (`python -m scripts.carregar_acervo`) |
 | `scripts/carregar_desafio.py` | Apoio | Lê `data/desafio_qr.json` e grava os QR Codes na base de dados (`python -m scripts.carregar_desafio`) |
+| `scripts/carregar_conhecimento.py` | Apoio | Lê `data/base_conhecimento.json` e substitui os excertos na base de dados (`python -m scripts.carregar_conhecimento`) |
 | `scripts/verificar.py` | Apoio | Corre o pylint, os testes com cobertura e o pip-audit, como o CI (`python -m scripts.verificar`) |
 | `data/acervo.json` | Dados | Obras de exemplo do acervo do MNSR (as salas são fictícias) |
 | `data/desafio_qr.json` | Dados | QR Codes do desafio: código, obra e pontos. Códigos gerados com `secrets` |
+| `data/base_conhecimento.json` | Dados | Excertos sobre as obras, os autores e o museu, escritos a partir do site oficial do MNSR, com o endereço da fonte em cada um |
 | `tests/unit/` | Testes | Testam o negócio e regras isoladas (estratégias, roteiros, desafios, recompensas, vouchers, afluência, logging, config e rate limit) com mocks |
 | `tests/integration/` | Testes | Testam repositórios e serviços integrados com SQLite em memória, scripts de carga e histórico do assistente de IA |
 | `tests/e2e/` | Testes | Fazem pedidos HTTP à API inteira com `TestClient` (obras, roteiros, desafios, observabilidade e rate limit) |
