@@ -180,9 +180,12 @@ Usa um **UUID v4** válido em `sessao_id` e um código QR existente em `data/des
 ### Resposta
 ```json
 {
-  "validador": true,
-  "mensagem": "Desafio validado com sucesso."
-}
+       "obra_id": "desterrado",
+       "mensagem": "Obra encontrada",
+       "ja_descoberta": false,
+       "pontos_ganhos": 10,
+       "pontos_totais": 10
+     }
 ```
 
 ### O que significa a resposta `429 Too Many Requests`?
