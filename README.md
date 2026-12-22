@@ -144,15 +144,29 @@ Depois, abrir no browser:
 ### Resposta (200 OK)
 ```json
 {
-  "tempo": 30,
-  "obras": [
-    {
-      "id": 1,
-      "titulo": "O Desterrado",
-      "sala": "Sala 1"
-    }
-  ]
-}
+       "tempo_solicitado": 30,
+       "tempo_total_estimado": 30,
+       "obras": [
+         {
+           "id": "desterrado",
+           "titulo": "O Desterrado",
+           "autor": "António Soares dos Reis",
+           "sala_id": "S1",
+           "destaque": true,
+           "tempo_estimado": 15,
+           "categoria": "escultura"
+         },
+         {
+           "id": "infancia-de-caim",
+           "titulo": "Infância de Caim",
+           "autor": "António Teixeira Lopes",
+           "sala_id": "S2",
+           "destaque": true,
+           "tempo_estimado": 15,
+           "categoria": "escultura"
+         }
+       ]
+     }
 ```
 ## Exemplo2: Validar desafio por QR Code (`POST /api/desafios/validar`)
 Usa um **UUID v4** válido em `sessao_id` e um código QR existente em `data/desafio_qr.json`.
