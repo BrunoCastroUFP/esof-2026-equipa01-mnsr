@@ -24,20 +24,11 @@ class ObraResposta(BaseModel):
 
 @router.get("/obras", response_model=list[ObraResposta])
 def listar_obras(
-    autor: str | None = Query(default=None, min_length=1, max_length=MAX_TAMANHO_AUTOR),
     servico: ServicoAcervo = Depends(obter_servico_acervo),
 ) -> list[ObraResposta]:
     # Depends: o FastAPI chama obter_servico_acervo() e passa o resultado.
     # Nos testes troca-se esta dependência por uma falsa
-    if autor is None:
-        obras = servico.listar_obras()
-    else:
-        try:
-            obras = servico.pesquisar_por_autor(autor)
-        except AutorInvalidoError as erro:
-            raise HTTPException(status_code=422, detail=str(erro)) from erro
-
     return [
         ObraResposta(id=obra.id, titulo=obra.titulo, autor=obra.autor, sala_id=obra.sala_id)
-        for obra in obras
+        for obra in servico.listar_obras()
     ]
