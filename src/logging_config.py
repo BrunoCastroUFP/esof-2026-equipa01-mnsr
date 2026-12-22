@@ -1,10 +1,10 @@
 import contextvars
 import json
 import logging
-from src.config import carregar_configuracao
 import sys
 import uuid
 from datetime import datetime, timezone
+from src.config import carregar_configuracao
 
 
 _correlation_id_ctx: contextvars.ContextVar[str] = contextvars.ContextVar("correlation_id",
