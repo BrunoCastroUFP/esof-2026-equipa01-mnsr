@@ -52,6 +52,14 @@ def test_correlation_id_externo_valido_mantido_e_invalido_substituido(mocks_repo
     assert novo_cid != "lixo-123456"
     assert uuid.UUID(novo_cid).version == 4
 
+def test_correlation_id_que_nao_e_uuid_v4_e_substituido(mocks_repos):
+    uuid_v1 = "6ba7b810-9dad-11d1-80b4-00c04fd430c8"
+
+    resposta = TestClient(app).get("/api/obras", headers={"X-Correlation-ID": uuid_v1})
+
+    assert resposta.headers["X-Correlation-ID"] != uuid_v1
+    assert uuid.UUID(resposta.headers["X-Correlation-ID"]).version == 4
+
 def test_erro_base_dados_devolve_503_e_loga_error_json(mocks_repos, caplog):
     repo_obras, _ = mocks_repos
     repo_obras.listar_todas.side_effect = sqlite3.OperationalError("Falha interna SQL")

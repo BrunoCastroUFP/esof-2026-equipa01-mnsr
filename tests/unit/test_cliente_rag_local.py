@@ -35,6 +35,9 @@ def id_do_excerto(resposta):
         ("Fala-me de O Desterrado", None, "desterrado-geral"),
         ("Em que ano foi pintado o auto-retrato da Aurélia de Sousa?", None, "autorretrato-geral"),
         ("Quem é Caim?", None, "caim-significado"),
+        # A pergunta de exemplo do enunciado, no ecrã da obra e com o título
+        ("Porque é que esta estátua expressa tanta solidão?", "desterrado", "desterrado-significado"),
+        ("Porque é que O Desterrado expressa tanta solidão?", None, "desterrado-significado"),
         ("Quando nasceu Henrique Pousão?", None, "autor-pousao"),
         ("Onde nasceu o autor desta obra?", CAPRI, "autor-pousao"),
         ("Quando foi fundado o Museu Nacional Soares dos Reis?", None, "museu-historia"),

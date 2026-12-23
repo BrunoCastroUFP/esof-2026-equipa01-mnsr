@@ -23,3 +23,9 @@ def test_carregar_configuracao_le_variaveis_ambiente(monkeypatch):
     assert cfg.app_env == "production"
     assert cfg.llm_api_key == "chave-teste-123"
     assert cfg.llm_local_url == "http://127.0.0.1:8080"
+
+
+def test_app_env_ignora_maiusculas_e_espacos(monkeypatch):
+    monkeypatch.setenv("APP_ENV", " Production ")
+
+    assert carregar_configuracao().app_env == "production"
