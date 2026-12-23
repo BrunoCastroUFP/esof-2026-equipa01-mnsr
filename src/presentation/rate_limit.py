@@ -34,7 +34,7 @@ class LimitadorPedidos:
             segundos_restantes = max(1, int(self._janela - (now- historico[0]))+ 1)
             raise HTTPException(
                 status_code=429,
-                detail="Demasiados pedidos. Tente novamente ou mais tarde.",
+                detail="Demasiados pedidos. Tente novamente mais tarde.",
                 headers={"Retry-After":str(segundos_restantes)},
             )
         historico.append(now)

@@ -53,7 +53,7 @@ PALAVRAS_VAZIAS = frozenset(
     "esta estao tem ter ha the sobre mais fala falar fale diz diga dizer conta contar conte "
     "explica explicar explique pode podes gostava queria saber mim "
     "gostaria quero podia dizer pouco favor ola bom boa dia tarde obrigado obrigada "
-    "foram usado usada usados usadas criacao seculo epoca".split()
+    "foram usado usada usados usadas criacao seculo epoca tanto tanta".split()
 )
 # Contam para escolher o excerto, mas não provam sozinhas que ele responde à pergunta
 INTERROGATIVAS = radicais("quem quando onde porque")

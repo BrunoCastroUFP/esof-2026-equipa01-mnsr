@@ -18,6 +18,8 @@ CAMINHO_DESAFIO = Path(__file__).resolve().parents[1] / "data" / "desafio_qr.jso
 
 
 def main() -> None:
+    configurar_logging()
+
     with open(CAMINHO_DESAFIO, encoding="utf-8") as ficheiro:
         # A fábrica falha logo se o JSON tiver um campo a mais ou a menos
         qr_codes = [
