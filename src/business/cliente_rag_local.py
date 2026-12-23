@@ -14,7 +14,7 @@ from src.business.modelos import (
     RespostaAssistente,
     TipoResposta,
 )
-from src.business.servico_assistente_ia import Turno
+from src.business.servico_assistente_ia import MENSAGEM_SEM_INFORMACAO, Turno
 
 MAX_SUGESTOES = 3
 COBERTURA_MINIMA = 0.5
@@ -22,14 +22,14 @@ PESO_PALAVRA_CHAVE = 2
 TAMANHO_RADICAL = 5
 
 MENSAGEM_FORA_DE_AMBITO = (
-    "Obrigado pela pergunta! Sou especialista apenas no acervo e na história do Museu "
-    "Nacional Soares dos Reis, por isso não consigo ajudar com esse tema. "
+    "Obrigado pela pergunta! Não disponho de informação suficiente para responder com "
+    "segurança: sou especialista apenas no acervo e na história do Museu Nacional Soares "
+    "dos Reis. "
     "Pode perguntar-me, por exemplo:"
 )
 MENSAGEM_OBRA_POR_IDENTIFICAR = (
     "Sobre que obra do museu é a pergunta? Indique o título ou abra o ecrã da obra."
 )
-MENSAGEM_SEM_INFORMACAO = "Não sei responder com a informação disponível."
 
 
 class ObraDesconhecidaError(ValueError):
@@ -58,10 +58,14 @@ PALAVRAS_VAZIAS = frozenset(
     "que qual quais como se me te lhe nos isto isso este esta estes estas esse essa deste desta "
     "deste desse dessa neste nesta nesse nessa ele ela seu sua seus suas foi e era ser sao sou "
     "esta estao tem ter ha the sobre mais fala falar fale diz diga dizer conta contar conte "
-    "explica explicar explique pode podes gostava queria saber mim".split()
+    "explica explicar explique pode podes gostava queria saber mim "
+    "gostaria quero podia dizer pouco favor ola bom boa dia tarde obrigado obrigada "
+    "foram usado usada usados usadas criacao seculo epoca".split()
 )
 # Contam para escolher o excerto, mas não provam sozinhas que ele responde à pergunta
 INTERROGATIVAS = _radicais("quem quando onde porque")
+# A base só tem estas palavras-chave nos excertos que dizem mesmo o lugar ou a data
+EXIGEM_PALAVRA_CHAVE = _radicais("onde quando")
 # Referências genéricas a uma obra: dizem que o tema é o acervo, não o que se quer saber
 REFERENCIAS_OBRA = _radicais(
     "obra quadro pintura pintor pintou pintar escultura esculpiu estátua busto peça museu"
@@ -76,6 +80,11 @@ VARIANTES = {
     "museu soares dos reis": "museu",
     "auto retrato": "autorretrato",
     "aurelia de sousa": "aurelia de souza",
+    "artista": "autor",
+    "em que cidade": "onde",
+    # Quem pergunta onde está uma obra quer a sala, e a base só diz onde ela foi feita
+    "onde esta": "onde fica",
+    "onde se encontra": "onde fica",
 }
 
 
@@ -125,6 +134,9 @@ class ClienteRAGLocal:
             )
             for excerto in excertos
         ]
+        self._vocabulario = VOCABULARIO_ACERVO.union(
+            INTERROGATIVAS, *(item.chaves | item.texto for item in self._indice)
+        )
 
     def consultar(
         self, pergunta: str, historico: tuple[Turno, ...], obra_id: str | None = None
@@ -143,11 +155,7 @@ class ClienteRAGLocal:
         if excerto is not None:
             return self._responder_com(excerto)
         if fala_do_acervo:
-            return RespostaAssistente(
-                TipoResposta.SEM_INFORMACAO,
-                MENSAGEM_SEM_INFORMACAO,
-                sugestoes=self._sugerir(assunto.candidatos),
-            )
+            return self._sem_informacao(assunto.candidatos)
         return self._recusar()
 
     @staticmethod
@@ -216,23 +224,36 @@ class ClienteRAGLocal:
         palavras = [palavra for palavra in texto.split() if palavra not in PALAVRAS_VAZIAS]
         return {radical(palavra) for palavra in palavras} - REFERENCIAS_OBRA
 
-    @staticmethod
-    def _recuperar(assunto: _Assunto, fala_do_acervo: bool) -> ExcertoConhecimento | None:
+    def _recuperar(self, assunto: _Assunto, fala_do_acervo: bool) -> ExcertoConhecimento | None:
         if not assunto.candidatos:
             return None
         if not assunto.termos:
             # «Fala-me de O Desterrado»: serve a apresentação geral, que é o primeiro excerto
             return assunto.candidatos[0].excerto if fala_do_acervo else None
 
-        melhor = max(assunto.candidatos, key=lambda item: item.pontuar(assunto.termos))
-        essenciais = (assunto.termos - INTERROGATIVAS) or assunto.termos
-        encontrados = essenciais & (melhor.chaves | melhor.texto)
-        # Se nada na pergunta aponta para o acervo, uma palavra em comum pode ser acaso
-        # («capital de Itália» no ecrã de uma paisagem italiana): exige-se tudo
-        minimo = COBERTURA_MINIMA if fala_do_acervo else 1
-        if len(encontrados) / len(essenciais) < minimo:
+        # Uma palavra que não existe em toda a base («Guernica», «casa de banho») mostra que
+        # se pergunta por outra coisa: não se atribui a fonte de um excerto parecido (US-06)
+        if assunto.termos - self._vocabulario:
             return None
-        return melhor.excerto
+        relevantes = [
+            item for item in assunto.candidatos
+            if self._fundamenta(item, assunto, fala_do_acervo)
+        ]
+        if not relevantes:
+            return None
+        return max(relevantes, key=lambda item: item.pontuar(assunto.termos)).excerto
+
+    @staticmethod
+    def _fundamenta(item: _ExcertoIndexado, assunto: _Assunto, fala_do_acervo: bool) -> bool:
+        if not (assunto.termos & EXIGEM_PALAVRA_CHAVE) <= item.chaves:
+            return False
+        # «autor» não prova que se fala da obra aberta: «Quem é o autor de O Pensador?»
+        essenciais = (assunto.termos - INTERROGATIVAS - {"autor"}) or assunto.termos
+        encontrados = essenciais & (item.chaves | item.texto)
+        # Sem o nome da obra na pergunta, uma palavra em comum pode ser acaso («capital de
+        # Itália» no ecrã de uma paisagem italiana): exige-se tudo
+        minimo = COBERTURA_MINIMA if assunto.nomeado and fala_do_acervo else 1
+        return len(encontrados) / len(essenciais) >= minimo
 
     def _responder_sem_assunto(
         self, termos: set[str], fala_do_acervo: bool
@@ -243,6 +264,9 @@ class ClienteRAGLocal:
         exatos = [item for item in self._indice if essenciais and essenciais <= item.chaves]
         if len(exatos) == 1:
             return self._responder_com(exatos[0].excerto)
+        if fala_do_acervo and termos - self._vocabulario:
+            # «Quem pintou a Mona Lisa?»: a obra foi dita, mas não está na base
+            return self._sem_informacao()
         if fala_do_acervo:
             return RespostaAssistente(
                 TipoResposta.OBRA_POR_IDENTIFICAR,
@@ -257,6 +281,15 @@ class ClienteRAGLocal:
             TipoResposta.RESPONDIDA,
             excerto.texto,
             fontes=(excerto.fonte,),
+        )
+
+    def _sem_informacao(
+        self, preferidos: list[_ExcertoIndexado] | None = None
+    ) -> RespostaAssistente:
+        return RespostaAssistente(
+            TipoResposta.SEM_INFORMACAO,
+            MENSAGEM_SEM_INFORMACAO,
+            sugestoes=self._sugerir(preferidos),
         )
 
     def _recusar(self) -> RespostaAssistente:

@@ -5,12 +5,15 @@ from unittest.mock import create_autospec
 
 import pytest
 
-from src.business.modelos import RespostaAssistente, TipoResposta
+from src.business.modelos import Fonte, RespostaAssistente, TipoResposta
 from src.business.servico_assistente_ia import ServicoAssistenteIA, ClienteRAG
 
 
+FONTE = Fonte("Ficha da obra", "https://museusoaresdosreis.gov.pt/")
+
+
 def criar_resposta(texto):
-    return RespostaAssistente(TipoResposta.RESPONDIDA, texto)
+    return RespostaAssistente(TipoResposta.RESPONDIDA, texto, fontes=(FONTE,))
 
 
 def test_consultar_obra_com_mock():
@@ -133,3 +136,34 @@ def test_sessao_mais_antiga_sai_quando_se_atinge_o_maximo():
     assert cliente_rag_mock.consultar.call_args.args[1] == (("Pergunta", "Resposta"),)
     servico.obter_informacao(antiga, "Outra")
     assert cliente_rag_mock.consultar.call_args.args[1] == ()
+
+
+def test_resposta_sem_fonte_do_cliente_nao_chega_ao_visitante():
+    cliente_rag_mock = create_autospec(ClienteRAG)
+    cliente_rag_mock.consultar.return_value = RespostaAssistente(
+        TipoResposta.RESPONDIDA, "O Desterrado é de Picasso."
+    )
+    servico = ServicoAssistenteIA(cliente_rag=cliente_rag_mock)
+    sessao_id = uuid4()
+
+    resposta = servico.obter_informacao(sessao_id, "Quem fez O Desterrado?")
+
+    assert resposta.tipo is TipoResposta.SEM_INFORMACAO
+    assert "Picasso" not in resposta.texto
+    # O texto inventado também não pode ficar no histórico, que dá contexto às perguntas seguintes
+    servico.obter_informacao(sessao_id, "E quando?")
+    historico = cliente_rag_mock.consultar.call_args.args[1]
+    assert historico == (("Quem fez O Desterrado?", resposta.texto),)
+
+
+def test_recusa_nao_cita_fontes():
+    cliente_rag_mock = create_autospec(ClienteRAG)
+    cliente_rag_mock.consultar.return_value = RespostaAssistente(
+        TipoResposta.SEM_INFORMACAO, "Não sei.", fontes=(FONTE,), sugestoes=("Outra?",)
+    )
+    servico = ServicoAssistenteIA(cliente_rag=cliente_rag_mock)
+
+    resposta = servico.obter_informacao(uuid4(), "Quanto pesa?")
+
+    assert resposta.fontes == ()
+    assert resposta.sugestoes == ("Outra?",)

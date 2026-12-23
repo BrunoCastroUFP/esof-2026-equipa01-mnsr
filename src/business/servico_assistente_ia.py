@@ -1,13 +1,15 @@
 from collections import deque
+from dataclasses import replace
 from threading import Lock
 from typing import Protocol
 from uuid import UUID
 
-from src.business.modelos import RespostaAssistente
+from src.business.modelos import RespostaAssistente, TipoResposta
 
 Turno = tuple[str, str]
 MAX_TROCAS_HISTORICO = 10
 MAX_SESSOES = 1000
+MENSAGEM_SEM_INFORMACAO = "Não disponho de informação suficiente para responder com segurança."
 
 
 class ClienteRAG(Protocol):
@@ -32,7 +34,7 @@ class ServicoAssistenteIA:
         with self._lock:
             historico = tuple(self._historicos.get(sessao_id, ()))
 
-        resposta = self.cliente_rag.consultar(pergunta, historico, obra_id)
+        resposta = self._exigir_fontes(self.cliente_rag.consultar(pergunta, historico, obra_id))
         self._guardar_troca(sessao_id, (pergunta, resposta.texto))
         return resposta
 
@@ -40,6 +42,16 @@ class ServicoAssistenteIA:
         self._validar_sessao(sessao_id)
         with self._lock:
             self._historicos.pop(sessao_id, None)
+
+    @staticmethod
+    def _exigir_fontes(resposta: RespostaAssistente) -> RespostaAssistente:
+        # Vale para qualquer ClienteRAG, também para um futuro com LLM: sem fonte não há
+        # resposta, e só uma resposta fundamentada pode citar fontes (US-06)
+        if resposta.tipo is TipoResposta.RESPONDIDA and not resposta.fontes:
+            return RespostaAssistente(TipoResposta.SEM_INFORMACAO, MENSAGEM_SEM_INFORMACAO)
+        if resposta.tipo is not TipoResposta.RESPONDIDA and resposta.fontes:
+            return replace(resposta, fontes=())
+        return resposta
 
     def _guardar_troca(self, sessao_id: UUID, troca: Turno) -> None:
         with self._lock:

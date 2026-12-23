@@ -1,4 +1,4 @@
-"""Testes end-to-end do assistente virtual (US-03, issue #4), com SQLite num ficheiro temporário."""
+"""Testes end-to-end do assistente virtual (US-03 #4 e US-06 #9), com SQLite num ficheiro temporário."""
 
 import json
 import logging
@@ -124,3 +124,39 @@ def test_pergunta_nao_aparece_nos_logs(cliente, caplog):
 @pytest.mark.usefixtures("base_dados")
 def test_sem_base_de_dados_carregada_devolve_503():
     assert perguntar(TestClient(app), "Quem fez O Desterrado?").status_code == 503
+
+
+def test_us06_cenario_1_a_fonte_apresentada_e_a_do_excerto_recuperado(cliente):
+    # DADO QUE a obra existe na base de conhecimento
+    # QUANDO o visitante pergunta por ela
+    inicio = time.perf_counter()
+    corpo = perguntar(cliente, "Quem esculpiu O Desterrado?").json()
+    duracao = time.perf_counter() - inicio
+
+    # ENTÃO a resposta está fundamentada no excerto recuperado, em menos de 3,0 segundos
+    assert duracao < 3.0
+    assert "António Soares dos Reis" in corpo["texto"]
+    excerto = next(item for item in ler_excertos() if item.texto == corpo["texto"])
+    # E a fonte apresentada é a desse excerto
+    assert corpo["fontes"] == [{"titulo": excerto.fonte.titulo, "url": excerto.fonte.url}]
+
+
+@pytest.mark.parametrize(
+    ("pergunta", "obra_id"),
+    [
+        ("Quem pintou a Mona Lisa?", None),
+        ("Fala-me da Mona Lisa", None),
+        ("Qual é o significado do quadro Guernica?", "autorretrato-aurelia-de-souza"),
+        ("Quanto pesa O Desterrado?", None),
+    ],
+)
+def test_us06_cenario_2_sem_documentos_diz_que_nao_tem_informacao(cliente, pergunta, obra_id):
+    # QUANDO a base não tem informação para fundamentar uma resposta
+    corpo = perguntar(cliente, pergunta, obra_id=obra_id).json()
+
+    # ENTÃO o assistente di-lo ao visitante
+    assert "Não disponho de informação suficiente para responder com segurança" in corpo["texto"]
+    # E não inventa nem atribui fontes
+    assert corpo["tipo"] != "respondida"
+    assert corpo["fontes"] == []
+    assert corpo["texto"] not in {item.texto for item in ler_excertos()}

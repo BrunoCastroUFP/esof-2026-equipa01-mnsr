@@ -226,7 +226,7 @@ O `obra_id` é opcional: vai preenchido quando a pergunta é feita no ecrã de u
 | `respondida` | Há um excerto que responde; `fontes` traz pelo menos uma |
 | `fora_de_ambito` | A pergunta não é sobre o museu; `sugestoes` traz 2 ou 3 perguntas |
 | `obra_por_identificar` | A pergunta é sobre uma obra, mas não se sabe qual |
-| `sem_informacao` | É sobre o museu, mas a base de conhecimento não tem a resposta |
+| `sem_informacao` | É sobre o museu ou sobre uma obra, mas a base de conhecimento não tem a resposta; `fontes` vem vazia |
 
 `DELETE /api/assistente/sessoes/{sessao_id}` apaga o histórico da conversa (`204`).
 

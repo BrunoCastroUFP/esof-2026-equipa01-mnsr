@@ -24,34 +24,11 @@ Cada item é classificado segundo o **Quadrante da Dívida Técnica de Martin Fo
 - **Issue:** Sem issue criada para a exposição das rotas REST (as regras de negócio de afluência e vouchers tiveram origem nas issues `#17` e `#18`).
 
 ### DT-03 — Assistente virtual sem LLM e com pesquisa por palavras
-- **Quadrante de Fowler:** Prudente e Deliberada​
-26
-### DT-03 — Assistente virtual sem LLM e com pesquisa por palavras
-27
 - **Quadrante de Fowler:** Prudente e Deliberada
- |  | 
-28
- 
-34
- 
-- **Porquê:** Para evitar custos de API, dependências pesadas de inferência e falhas não determinísticas no CI e no *blind test*, `ServicoAssistenteIA` (`src/business/servico_assistente_ia.py`) define apenas o protocolo `ClienteRAG`. Os testes em `tests/integration/test_servico_assistente_ia.py` usam `create_autospec(ClienteRAG)` e o *fake* `ClienteRAGSemEstado`.
-35
- 
-- **Impacto:** A aplicação ainda não executa recuperação aumentada por geração (RAG) real sobre o acervo nem comunica com um modelo de linguagem externo (`LLM_API_KEY`) ou local (`LLM_LOCAL_URL`).
-36
- 
-- **Como se paga:** Implementar um adaptador concreto de `ClienteRAG` na camada de persistência/infraestrutura que indexe os textos verificáveis do acervo, invoque o LLM configurado em `src/config.py`, aplique *guardrails* de citação de fontes e valide em testes de integração isolados.
-37
- 
-- **Issue:** `#60` (RAG com guardrails — cenário C da S15; permanece aberta caso não entre até à `v1.0.0`).
-38
- 
-39
-
-- **Porquê:** Para evitar custos de API, dependências pesadas de inferência e falhas não determinísticas no CI e no *blind test*, `ServicoAssistenteIA` (`src/business/servico_assistente_ia.py`) define apenas o protocolo `ClienteRAG`. Os testes em `tests/integration/test_servico_assistente_ia.py` usam `create_autospec(ClienteRAG)` e o *fake* `ClienteRAGSemEstado`.
-- **Impacto:** A aplicação ainda não executa recuperação aumentada por geração (RAG) real sobre o acervo nem comunica com um modelo de linguagem externo (`LLM_API_KEY`) ou local (`LLM_LOCAL_URL`).
-- **Como se paga:** Implementar um adaptador concreto de `ClienteRAG` na camada de persistência/infraestrutura que indexe os textos verificáveis do acervo, invoque o LLM configurado em `src/config.py`, aplique *guardrails* de citação de fontes e valide em testes de integração isolados.
-- **Issue:** `#60` (RAG com guardrails — cenário C da S15; permanece aberta caso não entre até à `v1.0.0`).
+- **Porquê:** Para evitar custos de API, dependências pesadas de inferência, respostas inventadas e falhas não determinísticas no CI e no *blind test*, o `ClienteRAGLocal` (`src/business/cliente_rag_local.py`, `#4`) faz a recuperação sobre `data/base_conhecimento.json` e devolve o excerto verificado tal como está, em vez de gerar texto com um LLM.
+- **Impacto:** A pesquisa compara palavras, não significados: perguntas com sinónimos que não estejam nas palavras-chave, muito longas ou noutra língua podem ficar sem resposta, e cada resposta usa um só excerto. A base cobre apenas as 6 obras de exemplo, os seus autores e a história do museu. As variáveis `LLM_API_KEY` e `LLM_LOCAL_URL` continuam sem uso.
+- **Como se paga:** Criar outra implementação do protocolo `ClienteRAG` que passe os excertos recuperados ao LLM configurado em `src/config.py`, com *timeout* compatível com o limite de 3 segundos, citação obrigatória da fonte e regresso ao `ClienteRAGLocal` em caso de falha; alargar a base com textos validados pelo museu.
+- **Issue:** `#4` (parte sem LLM); `#60` (LLM e guardrails — cenário C da S15; permanece aberta caso não entre até à `v1.0.0`).
 
 ### DT-04 — SQLite local em vez de base de dados de servidor
 - **Quadrante de Fowler:** Prudente e Deliberada

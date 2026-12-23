@@ -82,9 +82,52 @@ def test_sem_informacao_diz_que_nao_sabe_e_sugere_primeiro_a_mesma_obra(cliente)
     resposta = cliente.consultar("Quanto pesa a escultura Flor Agreste?", ())
 
     assert resposta.tipo is TipoResposta.SEM_INFORMACAO
-    assert resposta.texto == "Não sei responder com a informação disponível."
+    assert resposta.texto == (
+        "Não disponho de informação suficiente para responder com segurança."
+    )
     assert resposta.fontes == ()
     assert "Flor Agreste" in resposta.sugestoes[0]
+
+
+@pytest.mark.parametrize(
+    ("pergunta", "obra_id"),
+    [
+        ("Quem pintou a Mona Lisa?", None),
+        ("Quem pintou a Mona Lisa?", AUTORRETRATO),
+        # Metade das palavras coincide com a ficha do Autorretrato, mas a obra é outra
+        ("Qual é o significado do quadro Guernica?", AUTORRETRATO),
+        ("Quem é o autor de O Pensador?", AUTORRETRATO),
+        ("Onde fica a casa de banho do museu?", None),
+        # A base diz onde a obra foi feita, não em que sala está
+        ("Onde está O Desterrado?", None),
+        ("Onde está esta obra?", AUTORRETRATO),
+        # A base tem as datas de Teixeira Lopes, mas não o lugar onde nasceu
+        ("Onde nasceu Teixeira Lopes?", None),
+    ],
+)
+def test_assunto_fora_da_base_nao_recebe_a_fonte_de_outro_excerto(cliente, pergunta, obra_id):
+    resposta = cliente.consultar(pergunta, (), obra_id)
+
+    assert resposta.tipo is TipoResposta.SEM_INFORMACAO
+    assert "Não disponho de informação suficiente" in resposta.texto
+    assert resposta.fontes == ()
+
+
+@pytest.mark.parametrize(
+    ("pergunta", "obra_id", "esperado"),
+    [
+        ("Olá, bom dia! Podia dizer-me quem fez O Desterrado?", None, "desterrado-geral"),
+        ("Em que cidade foi feito O Desterrado?", None, "desterrado-geral"),
+        ("Quem é o artista que fez O Desterrado?", None, "desterrado-geral"),
+        ("Que técnica foi usada neste quadro?", AUTORRETRATO, "autorretrato-geral"),
+        ("Onde foi pintado?", AUTORRETRATO, "autorretrato-geral"),
+        ("Onde está o museu?", None, "museu-edificio"),
+    ],
+)
+def test_formas_naturais_de_perguntar_continuam_a_ter_resposta(
+    cliente, pergunta, obra_id, esperado
+):
+    assert id_do_excerto(cliente.consultar(pergunta, (), obra_id)) == esperado
 
 
 def test_obra_sem_excertos_nao_inventa_resposta():
