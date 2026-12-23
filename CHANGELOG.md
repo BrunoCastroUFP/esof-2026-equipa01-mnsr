@@ -12,6 +12,7 @@ e este projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ### Changed
 - **`ServicoAssistenteIA` (`#4`):** devolve `RespostaAssistente` (tipo, texto, fontes e sugestões) em vez de texto simples, aceita `obra_id` e guarda no máximo 1000 sessões em memória.
+- **Respostas fundamentadas em fontes (`#9`, US-06):** o `ClienteRAGLocal` deixa de responder com o excerto de outra obra quando a pergunta tem palavras que não existem na base de conhecimento, e o `ServicoAssistenteIA` recusa respostas sem fonte. Nesses casos o visitante lê «Não disponho de informação suficiente para responder com segurança.».
 
 ## [1.0.0-rc.1] - 2026-12-22
 

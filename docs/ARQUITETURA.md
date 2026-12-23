@@ -261,7 +261,7 @@ sequenceDiagram
     end
   end
 ```
-### US-03 (Assistente virtual — resposta baseada no acervo)
+### US-03 e US-06 (Assistente virtual — resposta baseada no acervo, com fontes)
 
 O `ClienteRAGLocal` devolve o próprio excerto verificado, sem LLM. Um cliente com LLM pode
 substituí-lo sem mudar o serviço, porque ambos cumprem o protocolo `ClienteRAG`.
@@ -287,8 +287,9 @@ sequenceDiagram
   else Não se sabe de que obra se fala
     RAG-->>Srv: obra_por_identificar
   else A base de conhecimento não tem a resposta
-    RAG-->>Srv: sem_informacao ("Não sei responder com a informação disponível.")
+    RAG-->>Srv: sem_informacao ("Não disponho de informação suficiente para responder com segurança.")
   end
+  Srv->>Srv: Sem fonte, "respondida" passa a sem_informacao; as recusas não citam fontes
   Srv->>Srv: Guardar a troca no histórico (máximo de 10 por sessão)
   Srv-->>API: RespostaAssistente
   API-->>Visitante: 200 (tipo, texto, fontes, sugestoes)
