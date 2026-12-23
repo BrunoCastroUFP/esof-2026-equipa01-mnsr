@@ -57,6 +57,8 @@ class TipoResposta(str, Enum):
     FORA_DE_AMBITO = "fora_de_ambito"
     OBRA_POR_IDENTIFICAR = "obra_por_identificar"
     SEM_INFORMACAO = "sem_informacao"
+    # Travada pelo guardrail de entrada: HTML ou «ignora as instruções» (#60)
+    PEDIDO_RECUSADO = "pedido_recusado"
 
 @dataclass(frozen=True)
 class RespostaAssistente:

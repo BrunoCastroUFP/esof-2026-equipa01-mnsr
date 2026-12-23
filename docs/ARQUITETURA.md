@@ -263,8 +263,9 @@ sequenceDiagram
 ```
 ### US-03, US-06 e US-09 (Assistente virtual — resposta baseada no acervo, com fontes)
 
-O `ClienteRAGLocal` devolve o próprio excerto verificado, sem LLM. Um cliente com LLM pode
-substituí-lo sem mudar o serviço, porque ambos cumprem o protocolo `ClienteRAG`.
+O `ClienteRAGLocal` ordena os excertos com o `RecuperadorTFIDF` e devolve o próprio texto
+verificado. O LLM é opcional (`ClienteLLM`, #60): só muda a redação do excerto e, se falhar,
+demorar mais de 2 s ou for rejeitado pelo guardrail de saída, o visitante recebe o excerto.
 A faixa etária (criança, jovem ou perito) vem em cada pedido e só muda o texto da resposta, não a
 pesquisa. O servidor não a guarda: o perfil fica só no telemóvel (RNF-03).
 A interface (`AssistenteView`) continua prevista e fora da v1 (ADR-006).
@@ -276,10 +277,12 @@ sequenceDiagram
   participant API as assistente_api (Apresentação)
   participant Srv as ServicoAssistenteIA (Negócio)
   participant RAG as ClienteRAGLocal (Negócio)
+  participant LLM as ClienteLLM (opcional)
 
   Note over RAG: Índice em memória, criado no primeiro pedido a partir do SQLite
   Visitante->>API: POST /api/assistente/perguntas (sessao_id, pergunta, obra_id e faixa_etaria opcionais)
-  API->>Srv: obter_informacao(sessao_id, pergunta, obra_id, faixa_etaria)
+  API->>Srv: responder(sessao_id, pergunta, faixa_etaria, obra_id)
+  Srv->>Srv: Guardrail de entrada (HTML ou «ignora as instruções» dão pedido_recusado e terminam aqui)
   Srv->>RAG: consultar(pergunta, histórico da sessão, obra_id, faixa_etaria)
   RAG->>RAG: Identificar o assunto e pontuar os excertos
   alt Existe um excerto relevante
@@ -291,7 +294,12 @@ sequenceDiagram
   else A base de conhecimento não tem a resposta
     RAG-->>Srv: sem_informacao ("Não disponho de informação suficiente para responder com segurança.")
   end
-  Srv->>Srv: Sem fonte, "respondida" passa a sem_informacao; as recusas não citam fontes
+  Srv->>Srv: Sem fonte, "respondida" passa a sem_informacao; as recusas não citam fontes; códigos e descontos são bloqueados
+  opt respondida e LLM configurado
+    Srv->>LLM: gerar(prompt de sistema, excerto, fontes e pergunta)
+    LLM-->>Srv: texto com a citação [n], erro ou timeout de 2 s
+    Srv->>Srv: Guardrail de saída (se rejeitar, fica o excerto)
+  end
   Srv->>Srv: Guardar a troca no histórico (máximo de 10 por sessão)
   Srv-->>API: RespostaAssistente
   API-->>Visitante: 200 (tipo, texto, fontes, sugestoes)

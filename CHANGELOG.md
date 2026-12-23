@@ -8,10 +8,12 @@ e este projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 ## [Unreleased]
 
 ### Added
-- **Assistente virtual sobre obras (`#4`, US-03):** `POST /api/assistente/perguntas` e `DELETE /api/assistente/sessoes/{sessao_id}`, `ClienteRAGLocal`, `ConhecimentoRepositorySQLite`, `data/base_conhecimento.json` com fontes do site oficial do MNSR e `scripts/carregar_conhecimento.py`.
-- **Respostas adaptadas à idade (`#19`, US-09):** campo opcional `faixa_etaria` (`crianca`, `jovem` ou `perito`) em `POST /api/assistente/perguntas` e `texto_crianca` em cada excerto de `data/base_conhecimento.json`. Quem já tem a base de dados criada deve correr de novo `python -m scripts.carregar_conhecimento`.
+- **Assistente virtual sobre obras (`#4`, US-03):** `POST /api/assistente/perguntas` e `DELETE /api/assistente/sessoes/{sessao_id}`, `ClienteRAGLocal`, `ConhecimentoRepositorySQLite`, `data/curadoria/base_conhecimento.json` com fontes do site oficial do MNSR e `scripts/carregar_conhecimento.py`.
+- **Respostas adaptadas à idade (`#19`, US-09):** campo opcional `faixa_etaria` (`crianca`, `jovem` ou `perito`) em `POST /api/assistente/perguntas` e `texto_crianca` em cada excerto de `data/curadoria/base_conhecimento.json`. Quem já tem a base de dados criada deve correr de novo `python -m scripts.carregar_conhecimento`.
+- **RAG com guardrails (`#60`):** `RecuperadorTFIDF`, guardrails de entrada e de saída (`src/business/guardrails.py`), tipo de resposta `pedido_recusado` e LLM local opcional (`LLM_LOCAL_MODELO`), com timeout de 2 s e regresso à resposta sem LLM. Uma obra que não é do museu dá «Obra não encontrada no acervo do MNSR.».
 
 ### Changed
+- **`ServicoAssistenteIA.responder` (`#60`):** substitui `obter_informacao` e recebe `(sessao_id, pergunta, perfil, obra_id)`. A base de conhecimento passou para `data/curadoria/`.
 - **`ServicoAssistenteIA` (`#4`):** devolve `RespostaAssistente` (tipo, texto, fontes e sugestões) em vez de texto simples, aceita `obra_id` e guarda no máximo 1000 sessões em memória.
 - **Respostas fundamentadas em fontes (`#9`, US-06):** o `ClienteRAGLocal` deixa de responder com o excerto de outra obra quando a pergunta tem palavras que não existem na base de conhecimento, e o `ServicoAssistenteIA` recusa respostas sem fonte. Nesses casos o visitante lê «Não disponho de informação suficiente para responder com segurança.».
 

@@ -1,4 +1,4 @@
-"""Carrega a base de conhecimento do assistente (data/base_conhecimento.json) no SQLite.
+"""Carrega a base de conhecimento do assistente (data/curadoria/base_conhecimento.json) no SQLite.
 Correr a partir da raiz do projeto: python -m scripts.carregar_conhecimento
 """
 
@@ -11,7 +11,8 @@ from src.logging_config import configurar_logging
 from src.persistence.base_dados import CAMINHO_BD, abrir_ligacao
 from src.persistence.conhecimento_repository import ConhecimentoRepositorySQLite
 
-CAMINHO_CONHECIMENTO = Path(__file__).resolve().parents[1] / "data" / "base_conhecimento.json"
+PASTA_CURADORIA = Path(__file__).resolve().parents[1] / "data" / "curadoria"
+CAMINHO_CONHECIMENTO = PASTA_CURADORIA / "base_conhecimento.json"
 logger = logging.getLogger(__name__)
 
 
