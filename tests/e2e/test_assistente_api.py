@@ -218,3 +218,27 @@ def test_us09_cenario_2_o_perfil_nao_fica_no_servidor(cliente, caplog):
     # O pedido seguinte da mesma sessão, sem perfil, não herda o anterior
     assert seguinte["texto"] != crianca["texto"]
     assert "crianca" not in caplog.text
+
+
+def test_obra_fora_do_acervo_nao_e_encontrada(cliente):
+    # QUANDO o visitante pergunta por uma obra que não é do museu
+    resposta = perguntar(cliente, "Quem pintou a Mona Lisa?")
+
+    # ENTÃO o assistente di-lo claramente e não cita fontes
+    assert resposta.status_code == 200
+    corpo = resposta.json()
+    assert corpo["tipo"] == "sem_informacao"
+    assert "Obra não encontrada no acervo do MNSR." in corpo["texto"]
+    assert corpo["fontes"] == []
+
+
+def test_autor_de_o_desterrado_com_fonte(cliente):
+    # QUANDO o visitante pergunta quem esculpiu O Desterrado
+    resposta = perguntar(cliente, "Quem esculpiu O Desterrado?")
+
+    # ENTÃO a resposta diz o autor e traz pelo menos uma fonte do museu
+    assert resposta.status_code == 200
+    corpo = resposta.json()
+    assert corpo["tipo"] == "respondida"
+    assert "António Soares dos Reis" in corpo["texto"]
+    assert corpo["fontes"][0]["url"].startswith("https://museusoaresdosreis.gov.pt/")

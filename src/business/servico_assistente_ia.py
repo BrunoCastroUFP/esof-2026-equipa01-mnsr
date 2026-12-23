@@ -1,18 +1,28 @@
+import logging
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from threading import Lock
 from typing import Protocol
 from uuid import UUID
 
+from src.business.cliente_llm import TIMEOUT_LLM_SEGUNDOS, ClienteLLM, montar_pedido
+from src.business.guardrails import pergunta_proibida, texto_proibido, validar_texto_llm
 from src.business.modelos import FaixaEtaria, RespostaAssistente, TipoResposta
 
 Turno = tuple[str, str]
 MAX_TROCAS_HISTORICO = 10
 MAX_SESSOES = 1000
+MAX_PEDIDOS_LLM = 4
 MENSAGEM_SEM_INFORMACAO = "Não disponho de informação suficiente para responder com segurança."
 MENSAGEM_SEM_INFORMACAO_CRIANCA = (
     "Não tenho informação suficiente para te responder com segurança."
 )
+MENSAGEM_PEDIDO_RECUSADO = (
+    "Não posso responder a esse pedido. Só falo das obras e da história do museu."
+)
+
+logger = logging.getLogger(__name__)
 
 
 def mensagem_sem_informacao(faixa_etaria: FaixaEtaria) -> str:
@@ -33,28 +43,42 @@ class ClienteRAG(Protocol):
 
 
 class ServicoAssistenteIA:
-    def __init__(self, cliente_rag: ClienteRAG, max_sessoes: int = MAX_SESSOES):
+    def __init__(
+        self,
+        cliente_rag: ClienteRAG,
+        max_sessoes: int = MAX_SESSOES,
+        cliente_llm: ClienteLLM | None = None,
+    ):
         self.cliente_rag = cliente_rag
+        self._cliente_llm = cliente_llm
+        # As threads só nascem quando há um pedido: sem LLM, isto não gasta nada
+        self._pedidos_llm = ThreadPoolExecutor(MAX_PEDIDOS_LLM, thread_name_prefix="llm")
         self._max_sessoes = max_sessoes
         self._historicos: dict[UUID, deque[Turno]] = {}
         # O FastAPI atende pedidos em várias threads e todas partilham este serviço
         self._lock = Lock()
 
-    def obter_informacao(
+    def responder(
         self,
         sessao_id: UUID,
         pergunta: str,
+        perfil: FaixaEtaria = FaixaEtaria.JOVEM,
         obra_id: str | None = None,
-        faixa_etaria: FaixaEtaria = FaixaEtaria.JOVEM,
     ) -> RespostaAssistente:
-        # A faixa etária vem em cada pedido e não se guarda: o perfil fica só no telemóvel
+        # O perfil vem em cada pedido e não se guarda: fica só no telemóvel
         self._validar_sessao(sessao_id)
+        if pergunta_proibida(pergunta):
+            # Não entra no histórico, que dá contexto às perguntas seguintes
+            return RespostaAssistente(TipoResposta.PEDIDO_RECUSADO, MENSAGEM_PEDIDO_RECUSADO)
+
         with self._lock:
             historico = tuple(self._historicos.get(sessao_id, ()))
 
-        resposta = self._exigir_fontes(
-            self.cliente_rag.consultar(pergunta, historico, obra_id, faixa_etaria), faixa_etaria
+        resposta = self._verificar(
+            self.cliente_rag.consultar(pergunta, historico, obra_id, perfil), perfil
         )
+        if resposta.tipo is TipoResposta.RESPONDIDA and self._cliente_llm is not None:
+            resposta = self._reescrever_com_llm(self._cliente_llm, pergunta, resposta, perfil)
         self._guardar_troca(sessao_id, (pergunta, resposta.texto))
         return resposta
 
@@ -63,15 +87,40 @@ class ServicoAssistenteIA:
         with self._lock:
             self._historicos.pop(sessao_id, None)
 
-    @staticmethod
-    def _exigir_fontes(
-        resposta: RespostaAssistente, faixa_etaria: FaixaEtaria
+    def _reescrever_com_llm(
+        self,
+        cliente_llm: ClienteLLM,
+        pergunta: str,
+        recuperada: RespostaAssistente,
+        perfil: FaixaEtaria,
     ) -> RespostaAssistente:
-        # Vale para qualquer ClienteRAG, também para um futuro com LLM: sem fonte não há
-        # resposta, e só uma resposta fundamentada pode citar fontes (US-06)
-        if resposta.tipo is TipoResposta.RESPONDIDA and not resposta.fontes:
+        """O LLM só muda a redação. Se falhar, demorar ou inventar, fica o excerto."""
+        pedido = self._pedidos_llm.submit(
+            cliente_llm.gerar, *montar_pedido(pergunta, recuperada, perfil)
+        )
+        try:
+            texto = validar_texto_llm(
+                pedido.result(timeout=TIMEOUT_LLM_SEGUNDOS), recuperada, perfil
+            )
+        except Exception as erro:  # pylint: disable=broad-exception-caught
+            # Qualquer falha do LLM tem a mesma saída. Só o tipo do erro vai para os logs:
+            # a mensagem podia trazer a pergunta do visitante (RNF-03)
+            pedido.cancel()
+            logger.warning("LLM indisponível, resposta sem LLM: %s", type(erro).__name__)
+            return recuperada
+        if texto is None:
+            logger.warning("Resposta do LLM rejeitada pelo guardrail de saída")
+            return recuperada
+        return replace(recuperada, texto=texto)
+
+    @staticmethod
+    def _verificar(resposta: RespostaAssistente, perfil: FaixaEtaria) -> RespostaAssistente:
+        # Vale para qualquer ClienteRAG: sem fonte não há resposta, só uma resposta
+        # fundamentada pode citar fontes (US-06) e nenhuma leva códigos nem descontos (#60)
+        sem_fonte = resposta.tipo is TipoResposta.RESPONDIDA and not resposta.fontes
+        if sem_fonte or texto_proibido(resposta.texto):
             return RespostaAssistente(
-                TipoResposta.SEM_INFORMACAO, mensagem_sem_informacao(faixa_etaria)
+                TipoResposta.SEM_INFORMACAO, mensagem_sem_informacao(perfil)
             )
         if resposta.tipo is not TipoResposta.RESPONDIDA and resposta.fontes:
             return replace(resposta, fontes=())
