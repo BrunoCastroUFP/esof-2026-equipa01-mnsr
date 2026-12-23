@@ -7,7 +7,7 @@
 - Os roteiros passaram de uma regra (tempo disponível) para três: express, temático e para famílias
 - A caça ao tesouro passou a ter dois tipos de desafio: QR Code e quiz textual
 - Cada padrão traz mais classes, por isso só o usamos onde já há pelo menos duas variantes
-- O Observer da afluência junta-se a esta ADR quando o código estiver na `main`
+- O Observer da afluência (US-07) entra nesta ADR no PR da #17, junto com o código
 
 ## Alternativas consideradas
 **Roteiros**
@@ -34,5 +34,5 @@ Escolhida: é a forma pedida na ficha 11 e a escolha fica num só sítio.
 
 ## Consequências
 - **Positivas:** um roteiro novo não muda o `ServicoRoteiros` e um desafio novo não muda o `ValidadorQRCode` (OCP); cada classe testa-se isolada
-- **Negativas:** há mais classes e mais um salto para seguir o código; um tipo novo continua a obrigar a mudar a `obter_estrategia` ou a tabela da `DesafioFactory`
+- **Negativas:** há mais classes e mais um salto para seguir o código; um tipo novo continua a obrigar a mudar o dicionário `ESTRATEGIAS_ROTEIRO` ou a tabela da `DesafioFactory`
 - **Riscos:** sobre-engenharia. Hoje a app só cria QR Codes; o quiz tem testes, mas não tem rota. Aceitamos este custo porque o enunciado prevê mais tipos de desafio

@@ -191,6 +191,86 @@ classDiagram
   ValidadorRecompensa ..> Recompensa : devolve
 ```
 
+### Assistente virtual (RAG com guardrails, US-03, US-06 e US-09)
+```mermaid
+classDiagram
+  class ServicoAssistenteIA {
+    +ClienteRAG cliente_rag
+    -ClienteLLM _cliente_llm
+    +responder(sessao_id, pergunta, perfil, obra_id) RespostaAssistente
+    +fechar_sessao(sessao_id)
+  }
+
+  class ClienteRAG {
+    <<interface>>
+    +consultar(pergunta, historico, obra_id, faixa_etaria) RespostaAssistente
+  }
+
+  class ClienteLLM {
+    <<interface>>
+    +gerar(sistema, utilizador) str
+  }
+
+  class ClienteRAGLocal {
+    -Recuperador _recuperador
+    +consultar(pergunta, historico, obra_id, faixa_etaria) RespostaAssistente
+  }
+
+  class ClienteLLMLocal {
+    +gerar(sistema, utilizador) str
+  }
+
+  class Recuperador {
+    <<interface>>
+    +ordenar(termos, candidatos) list~ExcertoConhecimento~
+  }
+
+  class RecuperadorTFIDF {
+    +ordenar(termos, candidatos) list~ExcertoConhecimento~
+  }
+
+  class ConhecimentoRepositorySQLite {
+    +criar_tabela()
+    +substituir_todos(excertos)
+    +listar_todos() list~ExcertoConhecimento~
+  }
+
+  class ExcertoConhecimento {
+    +str id
+    +str obra_id
+    +str autor
+    +tuple~str~ palavras_chave
+    +str texto
+    +Fonte fonte
+    +str pergunta_exemplo
+    +str texto_crianca
+  }
+
+  class RespostaAssistente {
+    +TipoResposta tipo
+    +str texto
+    +tuple~Fonte~ fontes
+    +tuple~str~ sugestoes
+  }
+
+  class Fonte {
+    +str titulo
+    +str url
+  }
+
+  ServicoAssistenteIA --> ClienteRAG : usa
+  ServicoAssistenteIA --> "0..1" ClienteLLM : usa
+  ClienteRAG <|.. ClienteRAGLocal : implementa
+  ClienteLLM <|.. ClienteLLMLocal : implementa
+  ClienteRAG ..> RespostaAssistente : devolve
+  ClienteRAGLocal --> Recuperador : usa
+  Recuperador <|.. RecuperadorTFIDF : implementa
+  Recuperador ..> ExcertoConhecimento : ordena
+  ConhecimentoRepositorySQLite ..> ExcertoConhecimento : devolve
+  RespostaAssistente --> "0..*" Fonte : cita
+  ExcertoConhecimento --> "1" Fonte : tem
+```
+
 ---
 ## 3. Diagrama de Sequência UML (Visão Dinâmica)
 ### US-01 e roteiros temáticos (Gerar Roteiro)
@@ -294,7 +374,7 @@ sequenceDiagram
   else A base de conhecimento não tem a resposta
     RAG-->>Srv: sem_informacao ("Não disponho de informação suficiente para responder com segurança.")
   end
-  Srv->>Srv: Sem fonte, "respondida" passa a sem_informacao; as recusas não citam fontes; códigos e descontos são bloqueados
+  Srv->>Srv: Sem fonte, "respondida" passa a sem_informacao. as recusas não citam fontes. códigos e descontos são bloqueados
   opt respondida e LLM configurado
     Srv->>LLM: gerar(prompt de sistema, excerto, fontes e pergunta)
     LLM-->>Srv: texto com a citação [n], erro ou timeout de 2 s
