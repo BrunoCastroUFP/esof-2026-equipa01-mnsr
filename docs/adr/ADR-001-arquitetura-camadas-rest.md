@@ -16,7 +16,7 @@ Rejeitada: os segredos (chave do LLM) e as validações (vouchers) ficariam no t
 Rejeitada: para testar uma regra é preciso arrancar o servidor e a base de dados, e qualquer mudança mexe em tudo, porque fica tudo acoplado.
 3. **Microserviços:** um servidor independente para cada módulo (roteiros, caça ao tesouro, IA e afluência), que comunicam entre si pela rede.
 Rejeitada: obriga a implementar, testar e pôr no CI quatro serviços, o que é demasiado para a equipa e para o prazo.
-4. **Backend em 3 camadas com API REST:** um só servidor dividido em apresentação (rotas), negócio (regras) e persistência (base de dados), em que cada camada só fala com a de baixo.
+4. **Backend em 3 camadas com API REST:** um só servidor dividido em apresentação (rotas), negócio (regras) e persistência (base de dados), em que a apresentação e a persistência dependem do negócio, e o negócio não depende de nenhuma das duas.
 Escolhida: as regras testam-se isoladamente com mocks e cada camada pode mudar sem afetar as outras.
 
 **Tipo de cliente**
