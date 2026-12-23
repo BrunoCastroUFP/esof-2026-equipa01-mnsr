@@ -17,6 +17,11 @@ e este projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 - **`ServicoAssistenteIA` (`#4`):** devolve `RespostaAssistente` (tipo, texto, fontes e sugestões) em vez de texto simples, aceita `obra_id` e guarda no máximo 1000 sessões em memória.
 - **Respostas fundamentadas em fontes (`#9`, US-06):** o `ClienteRAGLocal` deixa de responder com o excerto de outra obra quando a pergunta tem palavras que não existem na base de conhecimento, e o `ServicoAssistenteIA` recusa respostas sem fonte. Nesses casos o visitante lê «Não disponho de informação suficiente para responder com segurança.».
 
+### Fixed
+- O assistente responde à pergunta sobre a solidão de «O Desterrado» (`#60`).
+- `X-Correlation-ID` só aceita UUID v4, `APP_ENV` ignora maiúsculas e espaços e `scripts/carregar_desafio.py` passa a escrever nos logs (`#56`, `#57`).
+- Os testes e2e deixam de partilhar o limite de pedidos, com `tests/e2e/conftest.py` (`#57`).
+
 ## [1.0.0-rc.1] - 2026-12-22
 
 Primeira *release candidate* da v1 (âmbito definido em `docs/adr/ADR-006-ambito-v1.md`:
@@ -38,14 +43,12 @@ limitações e dívida técnica em `docs/DIVIDA_TECNICA.md`).
 - **Logs nos scripts de carga (`#30`, `#56`):** `scripts/carregar_acervo.py` e `scripts/carregar_desafio.py` passam a usar `logging` estruturado.
 - **Persistência de obras:** lista de colunas SQL centralizada (`COLUNAS`) em `src/persistence/obra_repository.py`.
 - **Dependências (`#68`):** atualização de `filelock` para `4.3.0` em `requirements.txt`.
-- Consolidação final das correções pós-*release candidate* e alinhamento da documentação de segurança, arquitetura e dívida técnica (`#56`, `#57`, `#61`, `#63`, `#65`, `#67`).
 
 ### Fixed
 - **Bug A (`#31`):** corrigido ciclo infinito (`RecursionError`) em `CalculadorAfluencia.calcular_ocupacao_total` através de conjunto de salas visitadas (`set[str]`), commit `2c58ab2`.
 - **Bug B (Ficha 9):** `ServicoAssistenteIA` passa a manter histórico limitado a 10 trocas por sessão anónima (UUID v4) em memória e a eliminá-lo em `fechar_sessao()`, libertando memória (medido com `tracemalloc`), commit `9e5c9ff`.
 - Corrigida sintaxe SQL em `obra_repository.py` e erros de lint/imports/rotas duplicadas em `src/main.py` e `src/presentation/dependencias.py` (`#68`, `#56`, M5).
 - Correções de documentação identificadas na `#63`.
-- Ajustes identificados antes do fecho da entrega final e no *blind test* (`#58`, `tests/conftest.py`, logging dos scripts e validação estrita de UUID v4 em `X-Correlation-ID`).
 
 ### Security
 - *Rate limiting* por IP real (`request.client.host`, ignorando `X-Forwarded-For`) nas rotas `/api/obras`, `/api/roteiros` e `/api/desafios/validar` (`HTTP 429` + `Retry-After`) (M5).

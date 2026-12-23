@@ -83,7 +83,7 @@ Usar sempre `python -m pytest -v` e não só `pytest`: no Windows 11, o Smart Ap
 
 | Variável | Para que serve | Valor por omissão |
 | :--- | :--- | :--- |
-| `APP_ENV` | Define o ambiente de execução (`development` / `production`), influenciando o formato dos logs. | `development` |
+| `APP_ENV` | Define o ambiente de execução (`development` / `production`), influenciando o nível dos logs. | `development` |
 | `LLM_API_KEY` | Chave de autenticação para serviços externos de LLM (opcional). | `None` (não definida) |
 | `LLM_LOCAL_URL` | Endereço base de um servidor local de inferência LLM (opcional). | `http://localhost:8080` |
 | `LLM_LOCAL_MODELO` | Nome do modelo desse servidor (API compatível com a da OpenAI, como o llama.cpp ou o Ollama). Sem ele, o assistente responde sem LLM. | `None` (não definida) |
