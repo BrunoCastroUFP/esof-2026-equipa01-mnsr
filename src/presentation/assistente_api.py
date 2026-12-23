@@ -1,4 +1,4 @@
-"""Rotas REST do assistente virtual (US-03 e US-09)"""
+"""Rotas REST do assistente virtual (US-03, US-06 e US-09)"""
 
 import logging
 from typing import Annotated
@@ -53,8 +53,8 @@ def perguntar(
     servico: ServicoAssistenteIA = Depends(obter_servico_assistente),
 ) -> PerguntaResposta:
     try:
-        resposta = servico.obter_informacao(
-            pedido.sessao_id, pedido.pergunta, pedido.obra_id, pedido.faixa_etaria
+        resposta = servico.responder(
+            pedido.sessao_id, pedido.pergunta, pedido.faixa_etaria, pedido.obra_id
         )
     except ObraDesconhecidaError as erro:
         raise HTTPException(status_code=404, detail=str(erro)) from erro

@@ -86,6 +86,7 @@ Usar sempre `python -m pytest -v` e não só `pytest`: no Windows 11, o Smart Ap
 | `APP_ENV` | Define o ambiente de execução (`development` / `production`), influenciando o formato dos logs. | `development` |
 | `LLM_API_KEY` | Chave de autenticação para serviços externos de LLM (opcional). | `None` (não definida) |
 | `LLM_LOCAL_URL` | Endereço base de um servidor local de inferência LLM (opcional). | `http://localhost:8080` |
+| `LLM_LOCAL_MODELO` | Nome do modelo desse servidor (API compatível com a da OpenAI, como o llama.cpp ou o Ollama). Sem ele, o assistente responde sem LLM. | `None` (não definida) |
 
 Para definir uma variável no terminal antes de arrancar a API:
 
@@ -111,7 +112,7 @@ Para definir uma variável no terminal antes de arrancar a API:
 # Pode correr-se outra vez sem duplicar nada nem apagar as descobertas.
 .venv\Scripts\python -m scripts.carregar_desafio
 
-# Carrega a base de conhecimento do assistente virtual (data/base_conhecimento.json).
+# Carrega a base de conhecimento do assistente virtual (data/curadoria/base_conhecimento.json).
 # Correr de novo sempre que o ficheiro mudar e reiniciar a API, que a guarda em memória.
 .venv\Scripts\python -m scripts.carregar_conhecimento
 
@@ -129,7 +130,7 @@ python -m scripts.carregar_acervo
 # Pode correr-se outra vez sem duplicar nada nem apagar as descobertas.
 python -m scripts.carregar_desafio
 
-# Carrega a base de conhecimento do assistente virtual (data/base_conhecimento.json).
+# Carrega a base de conhecimento do assistente virtual (data/curadoria/base_conhecimento.json).
 # Correr de novo sempre que o ficheiro mudar e reiniciar a API, que a guarda em memória.
 python -m scripts.carregar_conhecimento
 
@@ -235,7 +236,8 @@ A `faixa_etaria` também é opcional (US-09). Nunca se envia a idade nem o nome:
 | `respondida` | Há um excerto que responde; `fontes` traz pelo menos uma |
 | `fora_de_ambito` | A pergunta não é sobre o museu; `sugestoes` traz 2 ou 3 perguntas |
 | `obra_por_identificar` | A pergunta é sobre uma obra, mas não se sabe qual |
-| `sem_informacao` | É sobre o museu ou sobre uma obra, mas a base de conhecimento não tem a resposta; `fontes` vem vazia |
+| `sem_informacao` | É sobre o museu ou sobre uma obra, mas a base de conhecimento não tem a resposta; `fontes` vem vazia. Se a obra não for do acervo, o texto começa por «Obra não encontrada no acervo do MNSR.» |
+| `pedido_recusado` | A pergunta tem HTML ou tenta mudar as regras do assistente («ignora as instruções») |
 
 `DELETE /api/assistente/sessoes/{sessao_id}` apaga o histórico da conversa (`204`).
 
@@ -277,7 +279,7 @@ esof-2026-equipa01-mnsr/
 | Ficheiro | Camada | Responsabilidade |
 | --- | --- | --- |
 | `src/main.py` | — | Cria a aplicação FastAPI, regista as rotas com rate limiting, o middleware `X-Correlation-ID` e o handler de erros `sqlite3.Error` (`503`). É o ponto de entrada (`uvicorn src.main:app`) |
-| `src/config.py` | Configuração | Módulo único que lê e centraliza as variáveis de ambiente (`APP_ENV`, `LLM_API_KEY`, `LLM_LOCAL_URL`) |
+| `src/config.py` | Configuração | Módulo único que lê e centraliza as variáveis de ambiente (`APP_ENV`, `LLM_API_KEY`, `LLM_LOCAL_URL`, `LLM_LOCAL_MODELO`) |
 | `src/logging_config.py` | Transversal | Configura o logging estruturado em JSON (`JsonFormatter`) com nível por ambiente e *Correlation ID* isolado por pedido |
 | `src/presentation/obras_api.py` | Apresentação | Rota `GET /api/obras` e o modelo `ObraResposta`, que define os campos que saem na API |
 | `src/presentation/roteiros_api.py` | Apresentação | Rota `POST /api/roteiros` e modelos de pedido/resposta (`PedidoRoteiro` com `TipoRoteiro`, `TemaRoteiro` e `extra="forbid"`); devolve `200`, `400` (duração inválida ou roteiro indisponível) ou `422` (apenas pedidos mal formados) |
@@ -293,19 +295,24 @@ esof-2026-equipa01-mnsr/
 | `src/business/validador_recompensa.py` | Negócio | `ValidadorRecompensa`: decide a medalha "Explorador" e o direito ao voucher de 10 % à 3.ª obra do desafio (US-08, cenário 1). Não emite o voucher |
 | `src/business/vouchers.py` | Negócio | `ServicoVouchers`: emite um voucher por sessão a partir da 3.ª obra, válido até ao fecho do museu, e resgata-o uma só vez (US-08) |
 | `src/business/calculador_afluencia.py` | Negócio | `CalculadorAfluencia` e `Sala`: calcula o nível de afluência (Baixa/Média/Elevada) e a ocupação total entre salas contíguas evitando ciclos |
-| `src/business/servico_assistente_ia.py` | Negócio | `ServicoAssistenteIA` e protocolo `ClienteRAG`: gere histórico em memória limitado a 10 trocas por sessão anónima (UUID v4) e liberta-o ao fechar |
+| `src/business/servico_assistente_ia.py` | Negócio | `ServicoAssistenteIA` e protocolo `ClienteRAG`: aplica os guardrails, chama o LLM opcional (timeout de 2 s) e gere o histórico em memória, limitado a 10 trocas por sessão anónima (UUID v4) |
 | `src/business/cliente_rag_local.py` | Negócio | `ClienteRAGLocal`: identifica a obra, o autor ou o museu na pergunta, escolhe o excerto mais relevante da base de conhecimento e devolve-o com a fonte, sem LLM (US-03), no texto adequado à faixa etária (US-09) |
+| `src/business/recuperador.py` | Negócio | Protocolo `Recuperador` e `RecuperadorTFIDF`: ordena os excertos por relevância (TF-IDF em Python puro) |
+| `src/business/guardrails.py` | Negócio | Guardrails de entrada (HTML, «ignora as instruções») e de saída (códigos, descontos, citação obrigatória, factos fora do excerto) |
+| `src/business/cliente_llm.py` | Negócio | Protocolo `ClienteLLM`, prompt de sistema defensivo e instruções por perfil |
+| `src/business/texto.py` | Negócio | Normalização de texto e radicais, usados na pesquisa e nos guardrails |
 | `src/persistence/base_dados.py` | Persistência | Caminho da base de dados SQLite e abertura das ligações |
 | `src/persistence/obra_repository.py` | Persistência | `ObraRepositorySQLite`: o único sítio com SQL das obras, com lista de colunas centralizada (`COLUNAS`) e queries parametrizadas |
 | `src/persistence/caca_tesouro_repository.py` | Persistência | `CacaTesouroRepositorySQLite`: QR Codes do desafio, descobertas por sessão e vouchers, com SQL parametrizado |
 | `src/persistence/conhecimento_repository.py` | Persistência | `ConhecimentoRepositorySQLite`: excertos da base de conhecimento do assistente e respetivas fontes |
+| `src/persistence/cliente_llm_local.py` | Persistência | `ClienteLLMLocal`: pedido HTTP ao LLM local, só usado com `LLM_LOCAL_MODELO` definida |
 | `scripts/carregar_acervo.py` | Apoio | Lê `data/acervo.json` e grava as obras na base de dados (`python -m scripts.carregar_acervo`) |
 | `scripts/carregar_desafio.py` | Apoio | Lê `data/desafio_qr.json` e grava os QR Codes na base de dados (`python -m scripts.carregar_desafio`) |
-| `scripts/carregar_conhecimento.py` | Apoio | Lê `data/base_conhecimento.json` e substitui os excertos na base de dados (`python -m scripts.carregar_conhecimento`) |
+| `scripts/carregar_conhecimento.py` | Apoio | Lê `data/curadoria/base_conhecimento.json` e substitui os excertos na base de dados (`python -m scripts.carregar_conhecimento`) |
 | `scripts/verificar.py` | Apoio | Corre o pylint, os testes com cobertura e o pip-audit, como o CI (`python -m scripts.verificar`) |
 | `data/acervo.json` | Dados | Obras de exemplo do acervo do MNSR (as salas são fictícias) |
 | `data/desafio_qr.json` | Dados | QR Codes do desafio: código, obra e pontos. Códigos gerados com `secrets` |
-| `data/base_conhecimento.json` | Dados | Excertos sobre as obras, os autores e o museu, escritos a partir do site oficial do MNSR, com o endereço da fonte e uma versão para crianças em cada um |
+| `data/curadoria/base_conhecimento.json` | Dados | Excertos sobre as obras, os autores e o museu, escritos a partir do site oficial do MNSR, com o endereço da fonte e uma versão para crianças em cada um |
 | `tests/unit/` | Testes | Testam o negócio e regras isoladas (estratégias, roteiros, desafios, recompensas, vouchers, afluência, logging, config e rate limit) com mocks |
 | `tests/integration/` | Testes | Testam repositórios e serviços integrados com SQLite em memória, scripts de carga e histórico do assistente de IA |
 | `tests/e2e/` | Testes | Fazem pedidos HTTP à API inteira com `TestClient` (obras, roteiros, desafios, observabilidade e rate limit) |

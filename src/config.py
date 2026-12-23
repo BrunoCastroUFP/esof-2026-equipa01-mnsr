@@ -9,6 +9,7 @@ class ConfiguracaoApp:
     app_env: str
     llm_api_key: str | None
     llm_local_url: str
+    llm_local_modelo: str | None = None
 
 
 def carregar_configuracao() -> ConfiguracaoApp:
@@ -17,4 +18,6 @@ def carregar_configuracao() -> ConfiguracaoApp:
         app_env=os.getenv("APP_ENV", "development"),
         llm_api_key=os.getenv("LLM_API_KEY") or None,
         llm_local_url=os.getenv("LLM_LOCAL_URL", "http://localhost:8080"),
+        # Sem modelo indicado, o assistente funciona sem LLM
+        llm_local_modelo=os.getenv("LLM_LOCAL_MODELO") or None,
     )

@@ -23,12 +23,12 @@ Cada item é classificado segundo o **Quadrante da Dívida Técnica de Martin Fo
 - **Atualização (`#4`):** o assistente virtual deixou de fazer parte deste item: tem as rotas `POST /api/assistente/perguntas` e `DELETE /api/assistente/sessoes/{sessao_id}` em `src/presentation/assistente_api.py`.
 - **Issue:** Sem issue criada para a exposição das rotas REST (as regras de negócio de afluência e vouchers tiveram origem nas issues `#17` e `#18`).
 
-### DT-03 — Assistente virtual sem LLM e com pesquisa por palavras
+### DT-03 — Assistente virtual com pesquisa por palavras e LLM desligado por omissão
 - **Quadrante de Fowler:** Prudente e Deliberada
-- **Porquê:** Para evitar custos de API, dependências pesadas de inferência, respostas inventadas e falhas não determinísticas no CI e no *blind test*, o `ClienteRAGLocal` (`src/business/cliente_rag_local.py`, `#4`) faz a recuperação sobre `data/base_conhecimento.json` e devolve o excerto verificado tal como está, em vez de gerar texto com um LLM.
-- **Impacto:** A pesquisa compara palavras, não significados: perguntas com sinónimos que não estejam nas palavras-chave, muito longas ou noutra língua podem ficar sem resposta, e cada resposta usa um só excerto. A base cobre apenas as 6 obras de exemplo, os seus autores e a história do museu. As variáveis `LLM_API_KEY` e `LLM_LOCAL_URL` continuam sem uso.
-- **Como se paga:** Criar outra implementação do protocolo `ClienteRAG` que passe os excertos recuperados ao LLM configurado em `src/config.py`, com *timeout* compatível com o limite de 3 segundos, citação obrigatória da fonte e regresso ao `ClienteRAGLocal` em caso de falha; alargar a base com textos validados pelo museu.
-- **Issue:** `#4` (parte sem LLM); `#60` (LLM e guardrails — cenário C da S15; permanece aberta caso não entre até à `v1.0.0`).
+- **Porquê:** Para evitar custos de API, dependências pesadas de inferência, respostas inventadas e falhas não determinísticas no CI e no *blind test*, o `ClienteRAGLocal` (`src/business/cliente_rag_local.py`, `#4`) faz a recuperação sobre `data/curadoria/base_conhecimento.json` e devolve o excerto verificado tal como está, em vez de gerar texto com um LLM. A ordenação usa TF-IDF em Python puro (`src/business/recuperador.py`, `#60`): com cerca de 20 excertos chega, não acrescenta dependências e dá sempre o mesmo resultado, ao contrário de *embeddings*. Fica aqui a razão da escolha, em vez de uma ADR-005.
+- **Impacto:** A pesquisa compara palavras, não significados: perguntas com sinónimos que não estejam nas palavras-chave, muito longas ou noutra língua podem ficar sem resposta, e cada resposta usa um só excerto. A base cobre apenas as 6 obras de exemplo, os seus autores e a história do museu. O LLM local só é usado com `LLM_LOCAL_MODELO` definida e a `LLM_API_KEY` continua sem uso. O guardrail de saída compara palavras: rejeita o que não está no excerto, mas não deteta palavras verdadeiras combinadas de forma errada, e rejeita paráfrases corretas (nesse caso responde-se com o excerto). O guardrail de entrada só conhece as formas mais comuns de «ignora as instruções».
+- **Como se paga:** Avaliar o LLM local com um conjunto de perguntas reais e, só se compensar, trocar o `Recuperador` por um com *embeddings*; alargar a base com textos validados pelo museu.
+- **Issue:** `#4` (parte sem LLM) e `#60` (TF-IDF, guardrails e LLM opcional).
 
 ### DT-04 — SQLite local em vez de base de dados de servidor
 - **Quadrante de Fowler:** Prudente e Deliberada

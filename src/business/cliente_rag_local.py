@@ -6,7 +6,6 @@ A faixa etária não muda a pesquisa, só o texto com que se responde (US-09).
 """
 
 import re
-import unicodedata
 from dataclasses import dataclass
 
 from src.business.modelos import (
@@ -16,12 +15,13 @@ from src.business.modelos import (
     RespostaAssistente,
     TipoResposta,
 )
+from src.business.recuperador import Recuperador, RecuperadorTFIDF
 from src.business.servico_assistente_ia import Turno, mensagem_sem_informacao
+from src.business.texto import normalizar, radicais, radical
 
 MAX_SUGESTOES = 3
 COBERTURA_MINIMA = 0.5
-PESO_PALAVRA_CHAVE = 2
-TAMANHO_RADICAL = 5
+MENSAGEM_OBRA_NAO_ENCONTRADA = "Obra não encontrada no acervo do MNSR."
 
 MENSAGEM_FORA_DE_AMBITO = (
     "Obrigado pela pergunta! Não disponho de informação suficiente para responder com "
@@ -45,22 +45,6 @@ class ObraDesconhecidaError(ValueError):
     """Lançada quando o obra_id indicado não existe no acervo."""
 
 
-def normalizar(texto: str) -> str:
-    """Minúsculas, sem acentos nem pontuação: «Símbolos?» passa a «simbolos»."""
-    decomposto = unicodedata.normalize("NFKD", texto.casefold())
-    sem_acentos = "".join(letra for letra in decomposto if not unicodedata.combining(letra))
-    return " ".join(re.findall(r"[a-z0-9]+", sem_acentos))
-
-
-def radical(palavra: str) -> str:
-    """Aproxima palavras da mesma família: «símbolo» e «simboliza» dão «simbo»."""
-    return normalizar(palavra)[:TAMANHO_RADICAL].rstrip("s")
-
-
-def _radicais(palavras: str) -> frozenset[str]:
-    return frozenset(radical(palavra) for palavra in normalizar(palavras).split())
-
-
 # Palavras sem conteúdo para a pesquisa
 PALAVRAS_VAZIAS = frozenset(
     "a o as os e ou um uma uns umas de do da dos das em no na nos nas ao aos por para com sem "
@@ -72,14 +56,16 @@ PALAVRAS_VAZIAS = frozenset(
     "foram usado usada usados usadas criacao seculo epoca".split()
 )
 # Contam para escolher o excerto, mas não provam sozinhas que ele responde à pergunta
-INTERROGATIVAS = _radicais("quem quando onde porque")
+INTERROGATIVAS = radicais("quem quando onde porque")
 # A base só tem estas palavras-chave nos excertos que dizem mesmo o lugar ou a data
-EXIGEM_PALAVRA_CHAVE = _radicais("onde quando")
+EXIGEM_PALAVRA_CHAVE = radicais("onde quando")
 # Referências genéricas a uma obra: dizem que o tema é o acervo, não o que se quer saber
-REFERENCIAS_OBRA = _radicais(
+REFERENCIAS_OBRA = radicais(
     "obra quadro pintura pintor pintou pintar escultura esculpiu estátua busto peça museu"
 )
-VOCABULARIO_ACERVO = REFERENCIAS_OBRA | _radicais(
+# «Conta-me a história desta obra» pede a apresentação geral, se não houver excerto próprio
+PEDIDOS_GERAIS = radicais("história apresentação informação resumo descrição")
+VOCABULARIO_ACERVO = REFERENCIAS_OBRA | radicais(
     "autor artista arte símbolo significado técnica material retrato exposição"
 )
 # Outras grafias dos títulos e dos autores do acervo (já normalizadas)
@@ -96,15 +82,18 @@ VARIANTES = {
     "onde se encontra": "onde fica",
 }
 
+# Formas de nomear uma obra que podem não ser do acervo. Duas palavras seguidas com maiúscula
+# são quase sempre um nome próprio; «este quadro» e «pintou isto» não nomeiam nada
+NOME_COMPOSTO = re.compile(r"\b[A-ZÀ-Ý][a-zà-ÿ]+ [A-ZÀ-Ý][a-zà-ÿ]+")
+NOME_DEPOIS_DE_QUADRO = re.compile(r"\b(?:quadro|pintura|escultura|estátua) «?([A-ZÀ-Ý][a-zà-ÿ]+)")
+NOME_DEPOIS_DE_PINTOU = re.compile(r"\b(?:pintou|esculpiu) (?:o|a|os|as) ([a-z]+)")
+
 
 @dataclass(frozen=True)
 class _ExcertoIndexado:
     excerto: ExcertoConhecimento
     chaves: frozenset[str]
     texto: frozenset[str]
-
-    def pontuar(self, termos: set[str]) -> int:
-        return PESO_PALAVRA_CHAVE * len(termos & self.chaves) + len(termos & self.texto)
 
 
 @dataclass(frozen=True)
@@ -130,7 +119,13 @@ def _nomes_autor(autor: str) -> tuple[str, str]:
 
 
 class ClienteRAGLocal:
-    def __init__(self, obras: list[Obra], excertos: list[ExcertoConhecimento]):
+    def __init__(
+        self,
+        obras: list[Obra],
+        excertos: list[ExcertoConhecimento],
+        recuperador: Recuperador | None = None,
+    ):
+        self._recuperador = recuperador or RecuperadorTFIDF(excertos)
         self._autores = {obra.id: obra.autor for obra in obras}
         self._titulos = {
             obra.id: re.sub(r"^(o|a|os|as) ", "", normalizar(obra.titulo)) for obra in obras
@@ -139,7 +134,7 @@ class ClienteRAGLocal:
             _ExcertoIndexado(
                 excerto,
                 chaves=frozenset(radical(chave) for chave in excerto.palavras_chave),
-                texto=_radicais(excerto.texto),
+                texto=radicais(excerto.texto),
             )
             for excerto in excertos
         ]
@@ -159,8 +154,12 @@ class ClienteRAGLocal:
 
         texto = self._preparar(pergunta)
         assunto = self._identificar_assunto(texto, obra_id or self._obra_do_historico(historico))
-        fala_do_acervo = assunto.nomeado or bool(_radicais(texto) & VOCABULARIO_ACERVO)
+        fala_do_acervo = assunto.nomeado or bool(radicais(texto) & VOCABULARIO_ACERVO)
 
+        if not assunto.nomeado and self._nomeia_obra_desconhecida(pergunta, texto):
+            return self._sem_informacao(
+                faixa_etaria, assunto.candidatos, prefixo=f"{MENSAGEM_OBRA_NAO_ENCONTRADA} "
+            )
         if not assunto.candidatos and not assunto.nomeado:
             return self._responder_sem_assunto(assunto.termos, fala_do_acervo, faixa_etaria)
 
@@ -178,6 +177,16 @@ class ClienteRAGLocal:
             if _contem(texto, variante):
                 texto = f" {texto} ".replace(f" {variante} ", f" {forma} ").strip()
         return texto
+
+    def _nomeia_obra_desconhecida(self, pergunta: str, texto: str) -> bool:
+        """«Quem pintou a Mona Lisa?»: fala de uma obra que não está no acervo."""
+        nomes = [
+            *NOME_COMPOSTO.findall(pergunta),
+            *NOME_DEPOIS_DE_QUADRO.findall(pergunta),
+            # No texto já normalizado, para apanhar «quem pintou a mona lisa»
+            *NOME_DEPOIS_DE_PINTOU.findall(texto),
+        ]
+        return any(not radicais(nome) & self._vocabulario for nome in nomes)
 
     def _obra_nomeada(self, texto: str) -> str | None:
         for obra_id, titulo in self._titulos.items():
@@ -248,13 +257,18 @@ class ClienteRAGLocal:
         # se pergunta por outra coisa: não se atribui a fonte de um excerto parecido (US-06)
         if assunto.termos - self._vocabulario:
             return None
-        relevantes = [
-            item for item in assunto.candidatos
-            if self._fundamenta(item, assunto, fala_do_acervo)
-        ]
-        if not relevantes:
-            return None
-        return max(relevantes, key=lambda item: item.pontuar(assunto.termos)).excerto
+        relevantes = self._recuperador.ordenar(
+            assunto.termos,
+            [
+                item.excerto for item in assunto.candidatos
+                if self._fundamenta(item, assunto, fala_do_acervo)
+            ],
+        )
+        if relevantes:
+            return relevantes[0]
+        if fala_do_acervo and assunto.termos <= PEDIDOS_GERAIS:
+            return assunto.candidatos[0].excerto
+        return None
 
     @staticmethod
     def _fundamenta(item: _ExcertoIndexado, assunto: _Assunto, fala_do_acervo: bool) -> bool:
@@ -317,11 +331,14 @@ class ClienteRAGLocal:
         return mesmo_assunto[:1]
 
     def _sem_informacao(
-        self, faixa_etaria: FaixaEtaria, preferidos: list[_ExcertoIndexado] | None = None
+        self,
+        faixa_etaria: FaixaEtaria,
+        preferidos: list[_ExcertoIndexado] | None = None,
+        prefixo: str = "",
     ) -> RespostaAssistente:
         return RespostaAssistente(
             TipoResposta.SEM_INFORMACAO,
-            mensagem_sem_informacao(faixa_etaria),
+            prefixo + mensagem_sem_informacao(faixa_etaria),
             sugestoes=self._sugerir(preferidos),
         )
 

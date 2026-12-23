@@ -40,7 +40,7 @@ Este documento regista os ativos críticos da **App MNSR Digital**, a análise d
 
 ### 3.1 Controlos Implementados (Comprovados no Repositório)
 * **Rate Limiting por IP Real:** Implementado em `src/presentation/rate_limit.py` (`LimitadorPedidos`) e aplicado como dependência FastAPI nas rotas `/api/obras`, `/api/roteiros` e `/api/desafios/validar` (`src/main.py`). Contabiliza pedidos exclusivamente por `request.client.host` (ignorando `X-Forwarded-For`) e devolve `HTTP 429` com cabeçalho `Retry-After`.
-* **Gestão Centralizada de Configuração e Segredos:** Leitura única de variáveis de ambiente em `src/config.py`, modelo `.env.example` contendo apenas os nomes das variáveis (`APP_ENV`, `LLM_API_KEY`, `LLM_LOCAL_URL`) e bloqueio de `.env` no `.gitignore`.
+* **Gestão Centralizada de Configuração e Segredos:** Leitura única de variáveis de ambiente em `src/config.py`, modelo `.env.example` contendo apenas os nomes das variáveis (`APP_ENV`, `LLM_API_KEY`, `LLM_LOCAL_URL`, `LLM_LOCAL_MODELO`) e bloqueio de `.env` no `.gitignore`.
 * **Proteção Contra Injeção SQL e Integridade de Dados:** Utilização exclusiva de consultas SQLite parametrizadas (`?`) nos repositórios e restrição de unicidade `(sessao_id, obra_id)` na tabela de leituras.
 * **Validação de Entrada e Tratamento Seguro de Erros:** Validação de tipos e formatos UUID v4 via Pydantic e interceção global de `sqlite3.Error` devolvendo `HTTP 503` sem detalhes internos.
 * **Observabilidade Sem Dados Pessoais (PII):** Logs estruturados em formato JSON (`src/logging_config.py`) com `correlation_id` validado, sem registo de endereços IP ou dados identificadores dos visitantes.
