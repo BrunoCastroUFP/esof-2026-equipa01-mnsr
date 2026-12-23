@@ -3,8 +3,7 @@
 import logging
 import sqlite3
 import uuid
-from fastapi import FastAPI, Request
-from fastapi.params import Depends
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from src.presentation.rate_limit import exigir_limite_pedidos
@@ -23,10 +22,11 @@ def _validar_uuid(valor: str | None) -> str | None:
     if not valor:
         return None
     try:
-        uuid.UUID(valor)
-        return valor
+        identificador = uuid.UUID(valor)
     except ValueError:
         return None
+    # str() devolve sempre a forma normal, mesmo que o cliente envie «{…}» ou «urn:uuid:…»
+    return str(identificador) if identificador.version == 4 else None
 
 
 @app.middleware("http")

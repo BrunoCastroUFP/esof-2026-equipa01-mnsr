@@ -8,14 +8,8 @@ from src.business.acervo import RepositorioObras, ServicoAcervo
 from src.business.roteiros import ServicoRoteiros
 from src.main import app
 from src.presentation.dependencias import obter_servico_acervo, obter_servico_roteiros
-from src.presentation.rate_limit import LimitadorPedidos, limitador_global
+from src.presentation.rate_limit import LimitadorPedidos
 
-
-@pytest.fixture(autouse=True)
-def limpar_rate_limit():
-    limitador_global.limpar()
-    yield
-    limitador_global.limpar()
 
 
 @pytest.fixture(name="client_mocked")
