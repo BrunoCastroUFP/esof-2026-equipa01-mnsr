@@ -26,6 +26,7 @@ def ler_excertos() -> list[ExcertoConhecimento]:
             texto=item["texto"],
             fonte=Fonte(item["fonte_titulo"], item["fonte_url"]),
             pergunta_exemplo=item["pergunta_exemplo"],
+            texto_crianca=item["texto_crianca"],
         )
         for item in dados
     ]

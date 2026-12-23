@@ -261,10 +261,12 @@ sequenceDiagram
     end
   end
 ```
-### US-03 e US-06 (Assistente virtual — resposta baseada no acervo, com fontes)
+### US-03, US-06 e US-09 (Assistente virtual — resposta baseada no acervo, com fontes)
 
 O `ClienteRAGLocal` devolve o próprio excerto verificado, sem LLM. Um cliente com LLM pode
 substituí-lo sem mudar o serviço, porque ambos cumprem o protocolo `ClienteRAG`.
+A faixa etária (criança, jovem ou perito) vem em cada pedido e só muda o texto da resposta, não a
+pesquisa. O servidor não a guarda: o perfil fica só no telemóvel (RNF-03).
 A interface (`AssistenteView`) continua prevista e fora da v1 (ADR-006).
 
 ```mermaid
@@ -276,12 +278,12 @@ sequenceDiagram
   participant RAG as ClienteRAGLocal (Negócio)
 
   Note over RAG: Índice em memória, criado no primeiro pedido a partir do SQLite
-  Visitante->>API: POST /api/assistente/perguntas (sessao_id, pergunta, obra_id opcional)
-  API->>Srv: obter_informacao(sessao_id, pergunta, obra_id)
-  Srv->>RAG: consultar(pergunta, histórico da sessão, obra_id)
+  Visitante->>API: POST /api/assistente/perguntas (sessao_id, pergunta, obra_id e faixa_etaria opcionais)
+  API->>Srv: obter_informacao(sessao_id, pergunta, obra_id, faixa_etaria)
+  Srv->>RAG: consultar(pergunta, histórico da sessão, obra_id, faixa_etaria)
   RAG->>RAG: Identificar o assunto e pontuar os excertos
   alt Existe um excerto relevante
-    RAG-->>Srv: respondida (texto e fontes)
+    RAG-->>Srv: respondida (texto para a faixa etária e fontes)
   else A pergunta não é sobre o museu
     RAG-->>Srv: fora_de_ambito (até 3 perguntas sugeridas)
   else Não se sabe de que obra se fala

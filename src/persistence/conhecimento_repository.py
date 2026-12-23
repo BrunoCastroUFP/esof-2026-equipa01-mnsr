@@ -15,7 +15,8 @@ CREATE TABLE IF NOT EXISTS conhecimento (
     texto TEXT NOT NULL,
     fonte_titulo TEXT NOT NULL,
     fonte_url TEXT NOT NULL,
-    pergunta_exemplo TEXT NOT NULL DEFAULT ''
+    pergunta_exemplo TEXT NOT NULL DEFAULT '',
+    texto_crianca TEXT NOT NULL DEFAULT ''
 )
 """
 
@@ -26,6 +27,12 @@ class ConhecimentoRepositorySQLite:
 
     def criar_tabela(self) -> None:
         self._ligacao.execute(SQL_CRIAR_TABELA)
+        # Uma base criada antes da US-09 não tem esta coluna, e o CREATE não a acrescenta
+        colunas = {linha[1] for linha in self._ligacao.execute("PRAGMA table_info(conhecimento)")}
+        if "texto_crianca" not in colunas:
+            self._ligacao.execute(
+                "ALTER TABLE conhecimento ADD COLUMN texto_crianca TEXT NOT NULL DEFAULT ''"
+            )
 
     def substituir_todos(self, excertos: list[ExcertoConhecimento]) -> None:
         # Apaga e volta a gravar numa só transação: um excerto retirado do JSON
@@ -33,7 +40,7 @@ class ConhecimentoRepositorySQLite:
         with self._ligacao:
             self._ligacao.execute("DELETE FROM conhecimento")
             self._ligacao.executemany(
-                "INSERT INTO conhecimento VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO conhecimento VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     (
                         posicao,
@@ -45,6 +52,7 @@ class ConhecimentoRepositorySQLite:
                         excerto.fonte.titulo,
                         excerto.fonte.url,
                         excerto.pergunta_exemplo,
+                        excerto.texto_crianca,
                     )
                     for posicao, excerto in enumerate(excertos)
                 ],
@@ -53,7 +61,7 @@ class ConhecimentoRepositorySQLite:
     def listar_todos(self) -> list[ExcertoConhecimento]:
         linhas = self._ligacao.execute(
             "SELECT id, obra_id, autor, palavras_chave, texto, fonte_titulo, fonte_url, "
-            "pergunta_exemplo FROM conhecimento ORDER BY posicao"
+            "pergunta_exemplo, texto_crianca FROM conhecimento ORDER BY posicao"
         ).fetchall()
         return [
             ExcertoConhecimento(
@@ -64,9 +72,10 @@ class ConhecimentoRepositorySQLite:
                 texto=texto,
                 fonte=Fonte(fonte_titulo, fonte_url),
                 pergunta_exemplo=pergunta_exemplo,
+                texto_crianca=texto_crianca,
             )
             for (
                 excerto_id, obra_id, autor, palavras_chave, texto,
-                fonte_titulo, fonte_url, pergunta_exemplo,
+                fonte_titulo, fonte_url, pergunta_exemplo, texto_crianca,
             ) in linhas
         ]

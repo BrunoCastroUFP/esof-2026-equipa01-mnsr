@@ -2,6 +2,7 @@
 
 A resposta é o próprio texto verificado, sem LLM a gerar frases novas. Assim não há
 respostas inventadas (Carta de IA, compromisso 5) e cada resposta traz a sua fonte.
+A faixa etária não muda a pesquisa, só o texto com que se responde (US-09).
 """
 
 import re
@@ -10,11 +11,12 @@ from dataclasses import dataclass
 
 from src.business.modelos import (
     ExcertoConhecimento,
+    FaixaEtaria,
     Obra,
     RespostaAssistente,
     TipoResposta,
 )
-from src.business.servico_assistente_ia import MENSAGEM_SEM_INFORMACAO, Turno
+from src.business.servico_assistente_ia import Turno, mensagem_sem_informacao
 
 MAX_SUGESTOES = 3
 COBERTURA_MINIMA = 0.5
@@ -29,6 +31,13 @@ MENSAGEM_FORA_DE_AMBITO = (
 )
 MENSAGEM_OBRA_POR_IDENTIFICAR = (
     "Sobre que obra do museu é a pergunta? Indique o título ou abra o ecrã da obra."
+)
+MENSAGEM_FORA_DE_AMBITO_CRIANCA = (
+    "Boa pergunta! Mas eu só sei falar das obras e da história do museu. "
+    "Queres perguntar-me uma destas coisas?"
+)
+MENSAGEM_OBRA_POR_IDENTIFICAR_CRIANCA = (
+    "De que obra do museu estás a falar? Diz-me o nome dela ou abre o ecrã da obra."
 )
 
 
@@ -139,7 +148,11 @@ class ClienteRAGLocal:
         )
 
     def consultar(
-        self, pergunta: str, historico: tuple[Turno, ...], obra_id: str | None = None
+        self,
+        pergunta: str,
+        historico: tuple[Turno, ...],
+        obra_id: str | None = None,
+        faixa_etaria: FaixaEtaria = FaixaEtaria.JOVEM,
     ) -> RespostaAssistente:
         if obra_id is not None and obra_id not in self._titulos:
             raise ObraDesconhecidaError("Obra desconhecida")
@@ -149,14 +162,14 @@ class ClienteRAGLocal:
         fala_do_acervo = assunto.nomeado or bool(_radicais(texto) & VOCABULARIO_ACERVO)
 
         if not assunto.candidatos and not assunto.nomeado:
-            return self._responder_sem_assunto(assunto.termos, fala_do_acervo)
+            return self._responder_sem_assunto(assunto.termos, fala_do_acervo, faixa_etaria)
 
         excerto = self._recuperar(assunto, fala_do_acervo)
         if excerto is not None:
-            return self._responder_com(excerto)
+            return self._responder_com(excerto, faixa_etaria)
         if fala_do_acervo:
-            return self._sem_informacao(assunto.candidatos)
-        return self._recusar()
+            return self._sem_informacao(faixa_etaria, assunto.candidatos)
+        return self._recusar(faixa_etaria)
 
     @staticmethod
     def _preparar(pergunta: str) -> str:
@@ -256,45 +269,69 @@ class ClienteRAGLocal:
         return len(encontrados) / len(essenciais) >= minimo
 
     def _responder_sem_assunto(
-        self, termos: set[str], fala_do_acervo: bool
+        self, termos: set[str], fala_do_acervo: bool, faixa_etaria: FaixaEtaria
     ) -> RespostaAssistente:
         # Sem obra, autor ou museu na pergunta, só se responde quando todas as palavras
         # são palavras-chave de um único excerto (ex.: «Quem é Caim?»)
         essenciais = termos - INTERROGATIVAS
         exatos = [item for item in self._indice if essenciais and essenciais <= item.chaves]
         if len(exatos) == 1:
-            return self._responder_com(exatos[0].excerto)
+            return self._responder_com(exatos[0].excerto, faixa_etaria)
         if fala_do_acervo and termos - self._vocabulario:
             # «Quem pintou a Mona Lisa?»: a obra foi dita, mas não está na base
-            return self._sem_informacao()
+            return self._sem_informacao(faixa_etaria)
         if fala_do_acervo:
             return RespostaAssistente(
                 TipoResposta.OBRA_POR_IDENTIFICAR,
-                MENSAGEM_OBRA_POR_IDENTIFICAR,
+                MENSAGEM_OBRA_POR_IDENTIFICAR_CRIANCA
+                if faixa_etaria is FaixaEtaria.CRIANCA
+                else MENSAGEM_OBRA_POR_IDENTIFICAR,
                 sugestoes=self._sugerir(),
             )
-        return self._recusar()
+        return self._recusar(faixa_etaria)
 
-    @staticmethod
-    def _responder_com(excerto: ExcertoConhecimento) -> RespostaAssistente:
+    def _responder_com(
+        self, excerto: ExcertoConhecimento, faixa_etaria: FaixaEtaria
+    ) -> RespostaAssistente:
+        if faixa_etaria is FaixaEtaria.CRIANCA:
+            texto = excerto.texto_crianca or excerto.texto
+            return RespostaAssistente(TipoResposta.RESPONDIDA, texto, fontes=(excerto.fonte,))
+
+        excertos = [excerto]
+        if faixa_etaria is FaixaEtaria.PERITO:
+            excertos += self._complemento(excerto)
         return RespostaAssistente(
             TipoResposta.RESPONDIDA,
-            excerto.texto,
-            fontes=(excerto.fonte,),
+            " ".join(item.texto for item in excertos),
+            # Dois excertos da mesma ficha citam-na uma só vez
+            fontes=tuple(dict.fromkeys(item.fonte for item in excertos)),
         )
 
+    def _complemento(self, excerto: ExcertoConhecimento) -> list[ExcertoConhecimento]:
+        """Outro excerto verificado sobre a mesma obra, autor ou museu, se existir."""
+        mesmo_assunto = [
+            item.excerto for item in self._indice
+            if item.excerto.id != excerto.id
+            and (item.excerto.obra_id, item.excerto.autor) == (excerto.obra_id, excerto.autor)
+        ]
+        return mesmo_assunto[:1]
+
     def _sem_informacao(
-        self, preferidos: list[_ExcertoIndexado] | None = None
+        self, faixa_etaria: FaixaEtaria, preferidos: list[_ExcertoIndexado] | None = None
     ) -> RespostaAssistente:
         return RespostaAssistente(
             TipoResposta.SEM_INFORMACAO,
-            MENSAGEM_SEM_INFORMACAO,
+            mensagem_sem_informacao(faixa_etaria),
             sugestoes=self._sugerir(preferidos),
         )
 
-    def _recusar(self) -> RespostaAssistente:
+    def _recusar(self, faixa_etaria: FaixaEtaria) -> RespostaAssistente:
         return RespostaAssistente(
-            TipoResposta.FORA_DE_AMBITO, MENSAGEM_FORA_DE_AMBITO, sugestoes=self._sugerir()
+            TipoResposta.FORA_DE_AMBITO,
+            MENSAGEM_FORA_DE_AMBITO_CRIANCA
+            if faixa_etaria is FaixaEtaria.CRIANCA
+            else MENSAGEM_FORA_DE_AMBITO,
+            sugestoes=self._sugerir(),
         )
 
     def _sugerir(self, preferidos: list[_ExcertoIndexado] | None = None) -> tuple[str, ...]:

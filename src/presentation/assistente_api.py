@@ -1,4 +1,4 @@
-"""Rotas REST do assistente virtual (US-03)"""
+"""Rotas REST do assistente virtual (US-03 e US-09)"""
 
 import logging
 from typing import Annotated
@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import UUID4, BaseModel, ConfigDict, StringConstraints
 
 from src.business.cliente_rag_local import ObraDesconhecidaError
-from src.business.modelos import TipoResposta
+from src.business.modelos import FaixaEtaria, TipoResposta
 from src.business.servico_assistente_ia import ServicoAssistenteIA
 from src.presentation.dependencias import obter_servico_assistente
 
@@ -27,6 +27,8 @@ class PedidoPergunta(BaseModel):
     ]
     # Vai preenchido quando a pergunta é feita no ecrã de detalhe de uma obra
     obra_id: str | None = None
+    # Só a faixa: a idade, o nome ou outro campo a mais dão 422 (RNF-03)
+    faixa_etaria: FaixaEtaria = FaixaEtaria.JOVEM
 
 
 class FonteResposta(BaseModel):
@@ -51,7 +53,9 @@ def perguntar(
     servico: ServicoAssistenteIA = Depends(obter_servico_assistente),
 ) -> PerguntaResposta:
     try:
-        resposta = servico.obter_informacao(pedido.sessao_id, pedido.pergunta, pedido.obra_id)
+        resposta = servico.obter_informacao(
+            pedido.sessao_id, pedido.pergunta, pedido.obra_id, pedido.faixa_etaria
+        )
     except ObraDesconhecidaError as erro:
         raise HTTPException(status_code=404, detail=str(erro)) from erro
 

@@ -5,7 +5,7 @@ from unittest.mock import create_autospec
 
 import pytest
 
-from src.business.modelos import Fonte, RespostaAssistente, TipoResposta
+from src.business.modelos import FaixaEtaria, Fonte, RespostaAssistente, TipoResposta
 from src.business.servico_assistente_ia import ServicoAssistenteIA, ClienteRAG
 
 
@@ -28,7 +28,9 @@ def test_consultar_obra_com_mock():
     resposta = servico.obter_informacao(sessao_id, 'O Desterro')
 
     # Verificar se o Mock foi usado corretamente
-    cliente_rag_mock.consultar.assert_called_once_with('O Desterro', (), None)
+    cliente_rag_mock.consultar.assert_called_once_with(
+        'O Desterro', (), None, FaixaEtaria.JOVEM
+    )
     assert resposta.texto == 'Escultura em mármore de António Soares dos Reis (1872).'
 
 
@@ -84,7 +86,7 @@ def test_sessao_recusa_identificadores_que_nao_sejam_uuid_v4():
 
 def test_historico_tem_no_maximo_dez_trocas():
     cliente_rag_mock = create_autospec(ClienteRAG)
-    cliente_rag_mock.consultar.side_effect = lambda pergunta, historico, obra_id: (
+    cliente_rag_mock.consultar.side_effect = lambda pergunta, historico, obra_id, faixa_etaria: (
         criar_resposta(f"Resposta {pergunta}")
     )
     servico = ServicoAssistenteIA(cliente_rag=cliente_rag_mock)
@@ -101,7 +103,9 @@ def test_historico_tem_no_maximo_dez_trocas():
 
 def test_fechar_sessao_liberta_memoria_do_historico():
     class ClienteRAGSemEstado:
-        def consultar(self, pergunta, historico=(), obra_id=None):
+        def consultar(
+            self, pergunta, historico=(), obra_id=None, faixa_etaria=FaixaEtaria.JOVEM
+        ):
             return criar_resposta(f"Resposta a {pergunta} ({len(historico)} trocas)")
 
     servico = ServicoAssistenteIA(cliente_rag=ClienteRAGSemEstado())
@@ -167,3 +171,31 @@ def test_recusa_nao_cita_fontes():
 
     assert resposta.fontes == ()
     assert resposta.sugestoes == ("Outra?",)
+
+
+def test_faixa_etaria_chega_ao_cliente_e_nao_fica_guardada_na_sessao():
+    cliente_rag_mock = create_autospec(ClienteRAG)
+    cliente_rag_mock.consultar.return_value = criar_resposta("Resposta")
+    servico = ServicoAssistenteIA(cliente_rag=cliente_rag_mock)
+    sessao_id = uuid4()
+
+    servico.obter_informacao(sessao_id, "Pergunta", faixa_etaria=FaixaEtaria.CRIANCA)
+    assert cliente_rag_mock.consultar.call_args.args[3] is FaixaEtaria.CRIANCA
+
+    # O perfil vive no telemóvel: sem ele no pedido, o servidor não se lembra do anterior
+    servico.obter_informacao(sessao_id, "Outra")
+    assert cliente_rag_mock.consultar.call_args.args[3] is FaixaEtaria.JOVEM
+    assert cliente_rag_mock.consultar.call_args.args[1] == (("Pergunta", "Resposta"),)
+
+
+def test_resposta_sem_fonte_da_a_mensagem_simples_a_uma_crianca():
+    cliente_rag_mock = create_autospec(ClienteRAG)
+    cliente_rag_mock.consultar.return_value = RespostaAssistente(
+        TipoResposta.RESPONDIDA, "Inventado."
+    )
+    servico = ServicoAssistenteIA(cliente_rag=cliente_rag_mock)
+
+    resposta = servico.obter_informacao(uuid4(), "Pergunta", faixa_etaria=FaixaEtaria.CRIANCA)
+
+    assert resposta.tipo is TipoResposta.SEM_INFORMACAO
+    assert resposta.texto == "Não tenho informação suficiente para te responder com segurança."
