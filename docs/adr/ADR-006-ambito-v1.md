@@ -26,6 +26,7 @@
     - Cliente PWA, armazenamento local `IndexedDB`/`Service Worker` (modo offline, RNF-02) e *beacons* (issues `#5`, `#6` e `#27` permanecem no Backlog).
     - Rotas REST para quiz textual, vouchers, afluência e assistente de IA, integração real com LLM, migração de SQLite para SGBD de servidor e funcionalidades que não entrem na `main` até ao *code freeze* (N14).
     - Controlos de segurança classificados como **Previsto** em [`docs/SEGURANCA.md`](../SEGURANCA.md) (autenticação da loja, autenticação dos sensores de sala, autorização JWT e transporte TLS/HTTPS com CORS restritivo).
+    - Cliente PWA, armazenamento local `IndexedDB`/`Service Worker` (modo offline, RNF-02) e *beacons* (as issues `#5`, `#6` e `#27` foram fechadas por estarem fora do âmbito da v1).
 
 ## Consequências
 - **Positivas:** foco na separação de responsabilidades (`ADR-001`), aplicação limpa de padrões GoF (`ADR-004`), cobertura de testes superior a 80 %, auditoria de segurança automatizada (`M5`) e instalação imediata no *blind test* (`M6`).

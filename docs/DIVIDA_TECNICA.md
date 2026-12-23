@@ -13,7 +13,7 @@ Cada item é classificado segundo o **Quadrante da Dívida Técnica de Martin Fo
 - **Porquê:** Embora a [ADR-001](adr/ADR-001-arquitetura-camadas-rest.md) e a [ADR-002](adr/ADR-002-base-dados-local.md) especifiquem uma PWA *offline-first* (`IndexedDB` + `Service Worker`) para salas com paredes de pedra sem rede (RNF-02), bem como a substituição de *beacons* Bluetooth por QR Codes, a confirmação de âmbito de **04/12** ([ADR-006](adr/ADR-006-ambito-v1.md)) restringiu a v1 a *snippets* de backend com testes, sem desenvolvimento de *frontend* nem aquisição de hardware Bluetooth.
 - **Impacto:** Os visitantes não dispõem de interface móvel instalável, mapa nem cache offline durante a visita em zonas sem rede; o requisito RNF-02 fica cumprido apenas ao nível da decisão arquitetural documentada.
 - **Como se paga:** Implementar a PWA com `Service Worker` (Cache Storage para estáticos, imagens e mapa), `IndexedDB` para o acervo versionado, roteiros e progresso anónimo da caça ao tesouro, e leitura de QR Codes via câmara em HTTPS.
-- **Issue:** `#5`, `#6` e `#27` (permanecem no Backlog).
+- **Issue:** `#5`, `#6` e `#27` (fechadas no GitHub por terem saído do âmbito da v1 após a decisão de 04/12).
 
 ### DT-02 — Módulos de quiz textual, vouchers e afluência sem rota REST
 - **Quadrante de Fowler:** Prudente e Deliberada
@@ -24,11 +24,34 @@ Cada item é classificado segundo o **Quadrante da Dívida Técnica de Martin Fo
 - **Issue:** Sem issue criada para a exposição das rotas REST (as regras de negócio de afluência e vouchers tiveram origem nas issues `#17` e `#18`).
 
 ### DT-03 — Assistente virtual sem LLM e com pesquisa por palavras
+- **Quadrante de Fowler:** Prudente e Deliberada​
+26
+### DT-03 — Assistente virtual sem LLM e com pesquisa por palavras
+27
 - **Quadrante de Fowler:** Prudente e Deliberada
-- **Porquê:** Para evitar custos de API, dependências pesadas de inferência, respostas inventadas e falhas não determinísticas no CI e no *blind test*, o `ClienteRAGLocal` (`src/business/cliente_rag_local.py`, `#4`) faz a recuperação sobre `data/base_conhecimento.json` e devolve o excerto verificado tal como está, em vez de gerar texto com um LLM.
-- **Impacto:** A pesquisa compara palavras, não significados: perguntas com sinónimos que não estejam nas palavras-chave, muito longas ou noutra língua podem ficar sem resposta, e cada resposta usa um só excerto. A base cobre apenas as 6 obras de exemplo, os seus autores e a história do museu. As variáveis `LLM_API_KEY` e `LLM_LOCAL_URL` continuam sem uso.
-- **Como se paga:** Criar outra implementação do protocolo `ClienteRAG` que passe os excertos recuperados ao LLM configurado em `src/config.py`, com *timeout* compatível com o limite de 3 segundos, citação obrigatória da fonte e regresso ao `ClienteRAGLocal` em caso de falha; alargar a base com textos validados pelo museu.
-- **Issue:** `#4` (parte sem LLM); integração do LLM sem issue (a criar no backlog pós-v1).
+ |  | 
+28
+ 
+34
+ 
+- **Porquê:** Para evitar custos de API, dependências pesadas de inferência e falhas não determinísticas no CI e no *blind test*, `ServicoAssistenteIA` (`src/business/servico_assistente_ia.py`) define apenas o protocolo `ClienteRAG`. Os testes em `tests/integration/test_servico_assistente_ia.py` usam `create_autospec(ClienteRAG)` e o *fake* `ClienteRAGSemEstado`.
+35
+ 
+- **Impacto:** A aplicação ainda não executa recuperação aumentada por geração (RAG) real sobre o acervo nem comunica com um modelo de linguagem externo (`LLM_API_KEY`) ou local (`LLM_LOCAL_URL`).
+36
+ 
+- **Como se paga:** Implementar um adaptador concreto de `ClienteRAG` na camada de persistência/infraestrutura que indexe os textos verificáveis do acervo, invoque o LLM configurado em `src/config.py`, aplique *guardrails* de citação de fontes e valide em testes de integração isolados.
+37
+ 
+- **Issue:** `#60` (RAG com guardrails — cenário C da S15; permanece aberta caso não entre até à `v1.0.0`).
+38
+ 
+39
+
+- **Porquê:** Para evitar custos de API, dependências pesadas de inferência e falhas não determinísticas no CI e no *blind test*, `ServicoAssistenteIA` (`src/business/servico_assistente_ia.py`) define apenas o protocolo `ClienteRAG`. Os testes em `tests/integration/test_servico_assistente_ia.py` usam `create_autospec(ClienteRAG)` e o *fake* `ClienteRAGSemEstado`.
+- **Impacto:** A aplicação ainda não executa recuperação aumentada por geração (RAG) real sobre o acervo nem comunica com um modelo de linguagem externo (`LLM_API_KEY`) ou local (`LLM_LOCAL_URL`).
+- **Como se paga:** Implementar um adaptador concreto de `ClienteRAG` na camada de persistência/infraestrutura que indexe os textos verificáveis do acervo, invoque o LLM configurado em `src/config.py`, aplique *guardrails* de citação de fontes e valide em testes de integração isolados.
+- **Issue:** `#60` (RAG com guardrails — cenário C da S15; permanece aberta caso não entre até à `v1.0.0`).
 
 ### DT-04 — SQLite local em vez de base de dados de servidor
 - **Quadrante de Fowler:** Prudente e Deliberada
@@ -42,7 +65,7 @@ Cada item é classificado segundo o **Quadrante da Dívida Técnica de Martin Fo
 - **Porquê:** No fecho da v1 (*code freeze* em N14), congelou-se a integração de alterações na branch `main` para garantir estabilidade, cobertura ≥ 80 %, `pylint` ≥ 8 e sucesso no *blind test*. Trabalho adiado após este corte — nomeadamente o padrão **Observer** da afluência referido na [ADR-004](adr/ADR-004-padroes-design.md) como pendente de entrada na `main` — ficou propositadamente fora da entrega.
 - **Impacto:** A notificação automática de mudanças de lotação por observadores e eventuais evoluções em branches paralelas não fazem parte da v1 empacotada.
 - **Como se paga:** Reabrir o trabalho pendente após N14, concluir implementação e testes (unitários, integração e E2E), atualizar a [ADR-004](adr/ADR-004-padroes-design.md) e os diagramas em [`docs/ARQUITETURA.md`](ARQUITETURA.md), e submeter via *Pull Request* com revisão por pares e CI verde.
-- **Issue:** Sem issue única (itens retidos pelo *code freeze* permanecem nas respetivas issues abertas ou a triar no backlog pós-N14).
+- **Issue:** `#17` (padrão *Observer* da afluência — cenário D da S15; permanece aberta caso não entre até à `v1.0.0`) e restantes itens retidos pelo *code freeze* pós-N14.
 
 ### DT-06 — Ausência de autenticação dedicada da loja (controlo «Previsto» do `SEGURANCA.md`)
 - **Quadrante de Fowler:** Prudente e Deliberada

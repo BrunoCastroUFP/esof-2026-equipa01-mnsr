@@ -1,13 +1,12 @@
+import sqlite3
 from unittest.mock import create_autospec
 import pytest
 from fastapi.testclient import TestClient
-from src.business.acervo import RepositorioObras, ServicoAcervo
+from src.business.acervo import MAX_TAMANHO_AUTOR, RepositorioObras, ServicoAcervo
 from src.business.modelos import Obra
 from src.main import app
-from src.presentation.dependencias import obter_servico_acervo
-import sqlite3
-from src.business.acervo import MAX_TAMANHO_AUTOR
 from src.persistence.obra_repository import ObraRepositorySQLite
+from src.presentation.dependencias import obter_servico_acervo
 
 
 @pytest.fixture

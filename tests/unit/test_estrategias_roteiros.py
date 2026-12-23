@@ -110,8 +110,10 @@ def test_obter_estrategia_por_dicionario(tipo, tema, classe_esperada):
 
 
 def test_obter_estrategia_recusa_tipo_e_tema_fora_do_enum():
-    with pytest.raises(TipoRoteiroDesconhecidoError):
+    with pytest.raises(TipoRoteiroDesconhecidoError) as erro_tipo:
         obter_estrategia(tipo="vip")
+    assert "vip" not in str(erro_tipo.value)
 
-    with pytest.raises(TemaDesconhecidoError):
+    with pytest.raises(TemaDesconhecidoError) as erro_tema:
         obter_estrategia(tipo=TipoRoteiro.TEMATICO, tema="barroco")
+    assert "barroco" not in str(erro_tema.value)
