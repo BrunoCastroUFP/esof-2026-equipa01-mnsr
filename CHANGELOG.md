@@ -9,6 +9,7 @@ e este projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ### Added
 - **Assistente virtual sobre obras (`#4`, US-03):** `POST /api/assistente/perguntas` e `DELETE /api/assistente/sessoes/{sessao_id}`, `ClienteRAGLocal`, `ConhecimentoRepositorySQLite`, `data/base_conhecimento.json` com fontes do site oficial do MNSR e `scripts/carregar_conhecimento.py`.
+- **Respostas adaptadas à idade (`#19`, US-09):** campo opcional `faixa_etaria` (`crianca`, `jovem` ou `perito`) em `POST /api/assistente/perguntas` e `texto_crianca` em cada excerto de `data/base_conhecimento.json`. Quem já tem a base de dados criada deve correr de novo `python -m scripts.carregar_conhecimento`.
 
 ### Changed
 - **`ServicoAssistenteIA` (`#4`):** devolve `RespostaAssistente` (tipo, texto, fontes e sugestões) em vez de texto simples, aceita `obra_id` e guarda no máximo 1000 sessões em memória.

@@ -9,7 +9,8 @@ from src.persistence.conhecimento_repository import ConhecimentoRepositorySQLite
 
 def criar_excerto(excerto_id, obra_id=None):
     return ExcertoConhecimento(
-        excerto_id, obra_id, None, ("símbolo", "cor"), "Texto", Fonte("Ficha", "https://a.pt"), "?"
+        excerto_id, obra_id, None, ("símbolo", "cor"), "Texto", Fonte("Ficha", "https://a.pt"), "?",
+        texto_crianca="Texto simples",
     )
 
 
@@ -51,3 +52,21 @@ def test_script_carrega_o_ficheiro_e_pode_repetir_se(tmp_path, monkeypatch):
     finally:
         ligacao.close()
     assert guardados == carregar_conhecimento.ler_excertos()
+
+
+def test_base_criada_antes_da_us09_ganha_a_coluna_do_texto_para_criancas():
+    ligacao = sqlite3.connect(":memory:")
+    ligacao.execute(
+        "CREATE TABLE conhecimento (posicao INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, "
+        "obra_id TEXT, autor TEXT, palavras_chave TEXT NOT NULL, texto TEXT NOT NULL, "
+        "fonte_titulo TEXT NOT NULL, fonte_url TEXT NOT NULL, "
+        "pergunta_exemplo TEXT NOT NULL DEFAULT '')"
+    )
+    repositorio = ConhecimentoRepositorySQLite(ligacao)
+    try:
+        repositorio.criar_tabela()
+        repositorio.substituir_todos([criar_excerto("a")])
+
+        assert repositorio.listar_todos() == [criar_excerto("a")]
+    finally:
+        ligacao.close()

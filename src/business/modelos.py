@@ -31,7 +31,7 @@ class Fonte:
     url: str
 
 @dataclass(frozen=True)
-class ExcertoConhecimento:
+class ExcertoConhecimento:  # pylint: disable=too-many-instance-attributes
     """Texto verificado da base de conhecimento, sempre com a fonte de onde veio.
 
     Com obra_id fala de uma obra; só com autor, de um artista; sem ambos, do museu.
@@ -43,6 +43,14 @@ class ExcertoConhecimento:
     texto: str
     fonte: Fonte
     pergunta_exemplo: str = ""
+    # Os mesmos factos do texto, em até 3 frases simples (US-09)
+    texto_crianca: str = ""
+
+class FaixaEtaria(str, Enum):
+    """Perfil escolhido no início da visita: só a faixa, nunca a idade (RNF-03)."""
+    CRIANCA = "crianca"
+    JOVEM = "jovem"
+    PERITO = "perito"
 
 class TipoResposta(str, Enum):
     RESPONDIDA = "respondida"

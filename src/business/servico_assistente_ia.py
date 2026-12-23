@@ -4,17 +4,30 @@ from threading import Lock
 from typing import Protocol
 from uuid import UUID
 
-from src.business.modelos import RespostaAssistente, TipoResposta
+from src.business.modelos import FaixaEtaria, RespostaAssistente, TipoResposta
 
 Turno = tuple[str, str]
 MAX_TROCAS_HISTORICO = 10
 MAX_SESSOES = 1000
 MENSAGEM_SEM_INFORMACAO = "Não disponho de informação suficiente para responder com segurança."
+MENSAGEM_SEM_INFORMACAO_CRIANCA = (
+    "Não tenho informação suficiente para te responder com segurança."
+)
+
+
+def mensagem_sem_informacao(faixa_etaria: FaixaEtaria) -> str:
+    if faixa_etaria is FaixaEtaria.CRIANCA:
+        return MENSAGEM_SEM_INFORMACAO_CRIANCA
+    return MENSAGEM_SEM_INFORMACAO
 
 
 class ClienteRAG(Protocol):
     def consultar(
-        self, pergunta: str, historico: tuple[Turno, ...], obra_id: str | None = None
+        self,
+        pergunta: str,
+        historico: tuple[Turno, ...],
+        obra_id: str | None = None,
+        faixa_etaria: FaixaEtaria = FaixaEtaria.JOVEM,
     ) -> RespostaAssistente:
         ...
 
@@ -28,13 +41,20 @@ class ServicoAssistenteIA:
         self._lock = Lock()
 
     def obter_informacao(
-        self, sessao_id: UUID, pergunta: str, obra_id: str | None = None
+        self,
+        sessao_id: UUID,
+        pergunta: str,
+        obra_id: str | None = None,
+        faixa_etaria: FaixaEtaria = FaixaEtaria.JOVEM,
     ) -> RespostaAssistente:
+        # A faixa etária vem em cada pedido e não se guarda: o perfil fica só no telemóvel
         self._validar_sessao(sessao_id)
         with self._lock:
             historico = tuple(self._historicos.get(sessao_id, ()))
 
-        resposta = self._exigir_fontes(self.cliente_rag.consultar(pergunta, historico, obra_id))
+        resposta = self._exigir_fontes(
+            self.cliente_rag.consultar(pergunta, historico, obra_id, faixa_etaria), faixa_etaria
+        )
         self._guardar_troca(sessao_id, (pergunta, resposta.texto))
         return resposta
 
@@ -44,11 +64,15 @@ class ServicoAssistenteIA:
             self._historicos.pop(sessao_id, None)
 
     @staticmethod
-    def _exigir_fontes(resposta: RespostaAssistente) -> RespostaAssistente:
+    def _exigir_fontes(
+        resposta: RespostaAssistente, faixa_etaria: FaixaEtaria
+    ) -> RespostaAssistente:
         # Vale para qualquer ClienteRAG, também para um futuro com LLM: sem fonte não há
         # resposta, e só uma resposta fundamentada pode citar fontes (US-06)
         if resposta.tipo is TipoResposta.RESPONDIDA and not resposta.fontes:
-            return RespostaAssistente(TipoResposta.SEM_INFORMACAO, MENSAGEM_SEM_INFORMACAO)
+            return RespostaAssistente(
+                TipoResposta.SEM_INFORMACAO, mensagem_sem_informacao(faixa_etaria)
+            )
         if resposta.tipo is not TipoResposta.RESPONDIDA and resposta.fontes:
             return replace(resposta, fontes=())
         return resposta

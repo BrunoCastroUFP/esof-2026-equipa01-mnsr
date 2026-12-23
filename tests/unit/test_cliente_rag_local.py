@@ -1,13 +1,14 @@
 """Testes do cliente RAG local com a base de conhecimento real de data/."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
 
 from scripts.carregar_conhecimento import ler_excertos
 from src.business.cliente_rag_local import ClienteRAGLocal, ObraDesconhecidaError
-from src.business.modelos import Obra, TipoResposta
+from src.business.modelos import FaixaEtaria, Obra, TipoResposta
 
 CAMINHO_ACERVO = Path(__file__).resolve().parents[2] / "data" / "acervo.json"
 AUTORRETRATO = "autorretrato-aurelia-de-souza"
@@ -165,3 +166,66 @@ def test_base_de_conhecimento_esta_ligada_ao_acervo_e_tem_fontes_oficiais():
         assert item.autor is None or item.autor in autores
         assert item.fonte.titulo
         assert item.fonte.url.startswith("https://museusoaresdosreis.gov.pt/")
+
+
+def contar_frases(texto):
+    return len(re.findall(r"[.!?]+(?=\s|$)", texto))
+
+
+@pytest.mark.parametrize("excerto", EXCERTOS, ids=lambda item: item.id)
+def test_texto_para_criancas_tem_no_maximo_3_frases_curtas_e_sem_palavras_dificeis(excerto):
+    # «Vocabulário simples» medido por frases curtas e por palavras que os textos evitam
+    dificeis = (
+        "romântic", "evasão", "enigmátic", "convenç", "simetria", "camafeu", "naturalista",
+        "sintétic", "personific", "crispad", "matriz", "benfeitor", "neoclássic", "remessa",
+        "presumivelmente", "discípul",
+    )
+
+    assert 1 <= contar_frases(excerto.texto_crianca) <= 3
+    for frase in re.split(r"(?<=[.!?])\s", excerto.texto_crianca):
+        assert len(frase.split()) <= 20
+    assert not [palavra for palavra in dificeis if palavra in excerto.texto_crianca.lower()]
+
+
+@pytest.mark.parametrize("excerto", EXCERTOS, ids=lambda item: item.id)
+def test_texto_para_criancas_so_usa_datas_e_numeros_do_texto_verificado(excerto):
+    numeros = set(re.findall(r"\d+", excerto.texto_crianca))
+
+    assert numeros <= set(re.findall(r"\d+", excerto.texto))
+
+
+@pytest.mark.parametrize(
+    ("pergunta", "tipo"),
+    [
+        ("Qual a receita de bacalhau?", TipoResposta.FORA_DE_AMBITO),
+        ("Qual o significado dos símbolos neste quadro?", TipoResposta.OBRA_POR_IDENTIFICAR),
+        ("Quanto pesa O Desterrado?", TipoResposta.SEM_INFORMACAO),
+    ],
+)
+def test_recusas_a_uma_crianca_tambem_sao_curtas_e_diferentes(cliente, pergunta, tipo):
+    crianca = cliente.consultar(pergunta, (), None, FaixaEtaria.CRIANCA)
+    jovem = cliente.consultar(pergunta, (), None, FaixaEtaria.JOVEM)
+
+    assert crianca.tipo is jovem.tipo is tipo
+    assert crianca.texto != jovem.texto
+    assert contar_frases(crianca.texto) <= 3
+    assert crianca.sugestoes == jovem.sugestoes
+
+
+def test_perito_recebe_mais_um_excerto_da_mesma_obra_sem_repetir_a_fonte(cliente):
+    por_id = {item.id: item for item in EXCERTOS}
+
+    resposta = cliente.consultar(
+        "Porque é que a estátua está triste?", (), "desterrado", FaixaEtaria.PERITO
+    )
+
+    assert resposta.texto == (
+        f"{por_id['desterrado-significado'].texto} {por_id['desterrado-geral'].texto}"
+    )
+    assert resposta.fontes == (por_id["desterrado-geral"].fonte,)
+
+
+def test_perito_sem_outro_excerto_do_mesmo_assunto_recebe_so_o_principal(cliente):
+    resposta = cliente.consultar("Quando nasceu Henrique Pousão?", (), None, FaixaEtaria.PERITO)
+
+    assert id_do_excerto(resposta) == "autor-pousao"

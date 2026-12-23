@@ -1,7 +1,8 @@
-"""Testes end-to-end do assistente virtual (US-03 #4 e US-06 #9), com SQLite num ficheiro temporário."""
+"""Testes end-to-end do assistente virtual (US-03 #4, US-06 #9 e US-09 #19), com SQLite temporário."""
 
 import json
 import logging
+import re
 import sqlite3
 import time
 from pathlib import Path
@@ -160,3 +161,60 @@ def test_us06_cenario_2_sem_documentos_diz_que_nao_tem_informacao(cliente, pergu
     assert corpo["tipo"] != "respondida"
     assert corpo["fontes"] == []
     assert corpo["texto"] not in {item.texto for item in ler_excertos()}
+
+
+def test_us09_cenario_1_crianca_recebe_ate_3_frases_simples_do_acervo(cliente):
+    # DADO QUE o visitante escolheu o perfil "Criança"
+    # QUANDO pergunta porque é que a estátua está triste, sobre O Desterrado
+    corpo = perguntar(
+        cliente,
+        "Porque é que a estátua está triste?",
+        obra_id="desterrado",
+        faixa_etaria="crianca",
+    ).json()
+
+    # ENTÃO a resposta tem no máximo 3 frases e vocabulário simples
+    assert corpo["tipo"] == "respondida"
+    assert len(re.findall(r"[.!?]+(?=\s|$)", corpo["texto"])) <= 3
+    assert "saudades" in corpo["texto"]
+    assert "evasão" not in corpo["texto"]
+    # E continua baseada só nos textos de curadoria, com a fonte
+    excerto = next(item for item in ler_excertos() if item.id == "desterrado-significado")
+    assert corpo["texto"] == excerto.texto_crianca
+    assert corpo["fontes"] == [{"titulo": excerto.fonte.titulo, "url": excerto.fonte.url}]
+
+
+def test_us09_cada_perfil_recebe_um_texto_diferente_e_sem_perfil_responde_como_jovem(cliente):
+    pergunta = "Qual é o significado de O Desterrado?"
+    textos = {
+        faixa: perguntar(cliente, pergunta, faixa_etaria=faixa).json()["texto"]
+        for faixa in ("crianca", "jovem", "perito")
+    }
+
+    assert len(set(textos.values())) == 3
+    assert perguntar(cliente, pergunta).json()["texto"] == textos["jovem"]
+
+
+@pytest.mark.parametrize(
+    "dados",
+    [
+        {"faixa_etaria": 8},
+        {"faixa_etaria": "8 anos"},
+        {"faixa_etaria": "crianca", "idade": 8},
+        {"faixa_etaria": "crianca", "nome": "Ana"},
+    ],
+)
+def test_us09_cenario_2_so_aceita_a_faixa_etaria_e_nenhum_dado_pessoal(cliente, dados):
+    assert perguntar(cliente, "Quem fez O Desterrado?", **dados).status_code == 422
+
+
+def test_us09_cenario_2_o_perfil_nao_fica_no_servidor(cliente, caplog):
+    sessao_id = uuid4()
+    pergunta = "Quem fez O Desterrado?"
+    with caplog.at_level(logging.DEBUG):
+        crianca = perguntar(cliente, pergunta, sessao_id, faixa_etaria="crianca").json()
+    seguinte = perguntar(cliente, pergunta, sessao_id).json()
+
+    # O pedido seguinte da mesma sessão, sem perfil, não herda o anterior
+    assert seguinte["texto"] != crianca["texto"]
+    assert "crianca" not in caplog.text

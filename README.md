@@ -198,12 +198,21 @@ Usa um **UUID v4** válido em `sessao_id` e um código QR existente em `data/des
 
 ## Exemplo3: Perguntar ao assistente virtual (`POST /api/assistente/perguntas`)
 O `obra_id` é opcional: vai preenchido quando a pergunta é feita no ecrã de uma obra.
+A `faixa_etaria` também é opcional (US-09). Nunca se envia a idade nem o nome: qualquer outro campo dá `422`.
+
+| `faixa_etaria` | Resposta |
+| --- | --- |
+| `crianca` | No máximo 3 frases curtas, com palavras simples (`texto_crianca` da base de conhecimento) |
+| `jovem` (por omissão) | O excerto verificado |
+| `perito` | O excerto verificado e, se existir, mais um sobre o mesmo assunto |
+
 ### Pedido
 ```json
 {
   "sessao_id": "550e8400-e29b-41d4-a716-446655440000",
   "pergunta": "Qual o significado dos símbolos neste quadro?",
-  "obra_id": "autorretrato-aurelia-de-souza"
+  "obra_id": "autorretrato-aurelia-de-souza",
+  "faixa_etaria": "jovem"
 }
 ```
 ### Resposta (200 OK)
@@ -285,7 +294,7 @@ esof-2026-equipa01-mnsr/
 | `src/business/vouchers.py` | Negócio | `ServicoVouchers`: emite um voucher por sessão a partir da 3.ª obra, válido até ao fecho do museu, e resgata-o uma só vez (US-08) |
 | `src/business/calculador_afluencia.py` | Negócio | `CalculadorAfluencia` e `Sala`: calcula o nível de afluência (Baixa/Média/Elevada) e a ocupação total entre salas contíguas evitando ciclos |
 | `src/business/servico_assistente_ia.py` | Negócio | `ServicoAssistenteIA` e protocolo `ClienteRAG`: gere histórico em memória limitado a 10 trocas por sessão anónima (UUID v4) e liberta-o ao fechar |
-| `src/business/cliente_rag_local.py` | Negócio | `ClienteRAGLocal`: identifica a obra, o autor ou o museu na pergunta, escolhe o excerto mais relevante da base de conhecimento e devolve-o com a fonte, sem LLM (US-03) |
+| `src/business/cliente_rag_local.py` | Negócio | `ClienteRAGLocal`: identifica a obra, o autor ou o museu na pergunta, escolhe o excerto mais relevante da base de conhecimento e devolve-o com a fonte, sem LLM (US-03), no texto adequado à faixa etária (US-09) |
 | `src/persistence/base_dados.py` | Persistência | Caminho da base de dados SQLite e abertura das ligações |
 | `src/persistence/obra_repository.py` | Persistência | `ObraRepositorySQLite`: o único sítio com SQL das obras, com lista de colunas centralizada (`COLUNAS`) e queries parametrizadas |
 | `src/persistence/caca_tesouro_repository.py` | Persistência | `CacaTesouroRepositorySQLite`: QR Codes do desafio, descobertas por sessão e vouchers, com SQL parametrizado |
@@ -296,7 +305,7 @@ esof-2026-equipa01-mnsr/
 | `scripts/verificar.py` | Apoio | Corre o pylint, os testes com cobertura e o pip-audit, como o CI (`python -m scripts.verificar`) |
 | `data/acervo.json` | Dados | Obras de exemplo do acervo do MNSR (as salas são fictícias) |
 | `data/desafio_qr.json` | Dados | QR Codes do desafio: código, obra e pontos. Códigos gerados com `secrets` |
-| `data/base_conhecimento.json` | Dados | Excertos sobre as obras, os autores e o museu, escritos a partir do site oficial do MNSR, com o endereço da fonte em cada um |
+| `data/base_conhecimento.json` | Dados | Excertos sobre as obras, os autores e o museu, escritos a partir do site oficial do MNSR, com o endereço da fonte e uma versão para crianças em cada um |
 | `tests/unit/` | Testes | Testam o negócio e regras isoladas (estratégias, roteiros, desafios, recompensas, vouchers, afluência, logging, config e rate limit) com mocks |
 | `tests/integration/` | Testes | Testam repositórios e serviços integrados com SQLite em memória, scripts de carga e histórico do assistente de IA |
 | `tests/e2e/` | Testes | Fazem pedidos HTTP à API inteira com `TestClient` (obras, roteiros, desafios, observabilidade e rate limit) |
