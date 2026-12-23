@@ -7,6 +7,12 @@ e este projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Added
+- **Assistente virtual sobre obras (`#4`, US-03):** `POST /api/assistente/perguntas` e `DELETE /api/assistente/sessoes/{sessao_id}`, `ClienteRAGLocal`, `ConhecimentoRepositorySQLite`, `data/base_conhecimento.json` com fontes do site oficial do MNSR e `scripts/carregar_conhecimento.py`.
+
+### Changed
+- **`ServicoAssistenteIA` (`#4`):** devolve `RespostaAssistente` (tipo, texto, fontes e sugestões) em vez de texto simples, aceita `obra_id` e guarda no máximo 1000 sessões em memória.
+
 ## [1.0.0-rc.1] - 2026-12-22
 
 Primeira *release candidate* da v1 (âmbito definido em `docs/adr/ADR-006-ambito-v1.md`:

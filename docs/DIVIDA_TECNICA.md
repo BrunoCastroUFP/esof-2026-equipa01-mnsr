@@ -15,15 +15,39 @@ Cada item é classificado segundo o **Quadrante da Dívida Técnica de Martin Fo
 - **Como se paga:** Implementar a PWA com `Service Worker` (Cache Storage para estáticos, imagens e mapa), `IndexedDB` para o acervo versionado, roteiros e progresso anónimo da caça ao tesouro, e leitura de QR Codes via câmara em HTTPS.
 - **Issue:** `#5`, `#6` e `#27` (fechadas no GitHub por terem saído do âmbito da v1 após a decisão de 04/12).
 
-### DT-02 — Módulos de quiz textual, vouchers, afluência e assistente de IA sem rota REST
+### DT-02 — Módulos de quiz textual, vouchers e afluência sem rota REST
 - **Quadrante de Fowler:** Prudente e Deliberada
 - **Porquê:** Seguindo a [ADR-006](adr/ADR-006-ambito-v1.md), a equipa priorizou a implementação da lógica de negócio e respetivos testes isolados (`DesafioQuizTextual` em `src/business/caca_tesouro.py`, `ValidadorRecompensa` em `src/business/validador_recompensa.py`, `ServicoVouchers` em `src/business/vouchers.py`, `CalculadorAfluencia` em `src/business/calculador_afluencia.py` e `ServicoAssistenteIA` em `src/business/servico_assistente_ia.py`). Em `src/main.py` apenas foram registadas as rotas `GET /api/obras`, `POST /api/roteiros` e `POST /api/desafios/validar`.
-- **Impacto:** Apesar de testados ao nível unitário e de integração (com SQLite em memória no caso dos vouchers), estes quatro módulos não estão acessíveis por HTTP nem integrados numa experiência ponta-a-ponta para o cliente.
+- **Impacto:** Apesar de testados ao nível unitário e de integração (com SQLite em memória no caso dos vouchers), estes três módulos não estão acessíveis por HTTP nem integrados numa experiência ponta-a-ponta para o cliente.
 - **Como se paga:** Criar os respetivos *routers* FastAPI em `src/presentation/` (ex.: `vouchers_api.py`, `afluencia_api.py`, `assistente_api.py` e suporte a `QUIZ_TEXTUAL` em `desafios_api.py`), ligar as dependências em `src/presentation/dependencias.py`, registar em `src/main.py` com `exigir_limite_pedidos` e adicionar testes E2E em `tests/e2e/`.
+- **Atualização (`#4`):** o assistente virtual deixou de fazer parte deste item: tem as rotas `POST /api/assistente/perguntas` e `DELETE /api/assistente/sessoes/{sessao_id}` em `src/presentation/assistente_api.py`.
 - **Issue:** Sem issue criada para a exposição das rotas REST (as regras de negócio de afluência e vouchers tiveram origem nas issues `#17` e `#18`).
 
-### DT-03 — Assistente de IA (LLM/RAG) testado apenas com mocks
+### DT-03 — Assistente virtual sem LLM e com pesquisa por palavras
+- **Quadrante de Fowler:** Prudente e Deliberada​
+26
+### DT-03 — Assistente virtual sem LLM e com pesquisa por palavras
+27
 - **Quadrante de Fowler:** Prudente e Deliberada
+ |  | 
+28
+ 
+34
+ 
+- **Porquê:** Para evitar custos de API, dependências pesadas de inferência e falhas não determinísticas no CI e no *blind test*, `ServicoAssistenteIA` (`src/business/servico_assistente_ia.py`) define apenas o protocolo `ClienteRAG`. Os testes em `tests/integration/test_servico_assistente_ia.py` usam `create_autospec(ClienteRAG)` e o *fake* `ClienteRAGSemEstado`.
+35
+ 
+- **Impacto:** A aplicação ainda não executa recuperação aumentada por geração (RAG) real sobre o acervo nem comunica com um modelo de linguagem externo (`LLM_API_KEY`) ou local (`LLM_LOCAL_URL`).
+36
+ 
+- **Como se paga:** Implementar um adaptador concreto de `ClienteRAG` na camada de persistência/infraestrutura que indexe os textos verificáveis do acervo, invoque o LLM configurado em `src/config.py`, aplique *guardrails* de citação de fontes e valide em testes de integração isolados.
+37
+ 
+- **Issue:** `#60` (RAG com guardrails — cenário C da S15; permanece aberta caso não entre até à `v1.0.0`).
+38
+ 
+39
+
 - **Porquê:** Para evitar custos de API, dependências pesadas de inferência e falhas não determinísticas no CI e no *blind test*, `ServicoAssistenteIA` (`src/business/servico_assistente_ia.py`) define apenas o protocolo `ClienteRAG`. Os testes em `tests/integration/test_servico_assistente_ia.py` usam `create_autospec(ClienteRAG)` e o *fake* `ClienteRAGSemEstado`.
 - **Impacto:** A aplicação ainda não executa recuperação aumentada por geração (RAG) real sobre o acervo nem comunica com um modelo de linguagem externo (`LLM_API_KEY`) ou local (`LLM_LOCAL_URL`).
 - **Como se paga:** Implementar um adaptador concreto de `ClienteRAG` na camada de persistência/infraestrutura que indexe os textos verificáveis do acervo, invoque o LLM configurado em `src/config.py`, aplique *guardrails* de citação de fontes e valide em testes de integração isolados.

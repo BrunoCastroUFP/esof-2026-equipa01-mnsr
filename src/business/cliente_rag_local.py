@@ -1,0 +1,274 @@
+"""Cliente RAG local: procura na base de conhecimento e responde com o excerto encontrado.
+
+A resposta é o próprio texto verificado, sem LLM a gerar frases novas. Assim não há
+respostas inventadas (Carta de IA, compromisso 5) e cada resposta traz a sua fonte.
+"""
+
+import re
+import unicodedata
+from dataclasses import dataclass
+
+from src.business.modelos import (
+    ExcertoConhecimento,
+    Obra,
+    RespostaAssistente,
+    TipoResposta,
+)
+from src.business.servico_assistente_ia import Turno
+
+MAX_SUGESTOES = 3
+COBERTURA_MINIMA = 0.5
+PESO_PALAVRA_CHAVE = 2
+TAMANHO_RADICAL = 5
+
+MENSAGEM_FORA_DE_AMBITO = (
+    "Obrigado pela pergunta! Sou especialista apenas no acervo e na história do Museu "
+    "Nacional Soares dos Reis, por isso não consigo ajudar com esse tema. "
+    "Pode perguntar-me, por exemplo:"
+)
+MENSAGEM_OBRA_POR_IDENTIFICAR = (
+    "Sobre que obra do museu é a pergunta? Indique o título ou abra o ecrã da obra."
+)
+MENSAGEM_SEM_INFORMACAO = "Não sei responder com a informação disponível."
+
+
+class ObraDesconhecidaError(ValueError):
+    """Lançada quando o obra_id indicado não existe no acervo."""
+
+
+def normalizar(texto: str) -> str:
+    """Minúsculas, sem acentos nem pontuação: «Símbolos?» passa a «simbolos»."""
+    decomposto = unicodedata.normalize("NFKD", texto.casefold())
+    sem_acentos = "".join(letra for letra in decomposto if not unicodedata.combining(letra))
+    return " ".join(re.findall(r"[a-z0-9]+", sem_acentos))
+
+
+def radical(palavra: str) -> str:
+    """Aproxima palavras da mesma família: «símbolo» e «simboliza» dão «simbo»."""
+    return normalizar(palavra)[:TAMANHO_RADICAL].rstrip("s")
+
+
+def _radicais(palavras: str) -> frozenset[str]:
+    return frozenset(radical(palavra) for palavra in normalizar(palavras).split())
+
+
+# Palavras sem conteúdo para a pesquisa
+PALAVRAS_VAZIAS = frozenset(
+    "a o as os e ou um uma uns umas de do da dos das em no na nos nas ao aos por para com sem "
+    "que qual quais como se me te lhe nos isto isso este esta estes estas esse essa deste desta "
+    "deste desse dessa neste nesta nesse nessa ele ela seu sua seus suas foi e era ser sao sou "
+    "esta estao tem ter ha the sobre mais fala falar fale diz diga dizer conta contar conte "
+    "explica explicar explique pode podes gostava queria saber mim".split()
+)
+# Contam para escolher o excerto, mas não provam sozinhas que ele responde à pergunta
+INTERROGATIVAS = _radicais("quem quando onde porque")
+# Referências genéricas a uma obra: dizem que o tema é o acervo, não o que se quer saber
+REFERENCIAS_OBRA = _radicais(
+    "obra quadro pintura pintor pintou pintar escultura esculpiu estátua busto peça museu"
+)
+VOCABULARIO_ACERVO = REFERENCIAS_OBRA | _radicais(
+    "autor artista arte símbolo significado técnica material retrato exposição"
+)
+# Outras grafias dos títulos e dos autores do acervo (já normalizadas)
+VARIANTES = {
+    "museu nacional de soares dos reis": "museu",
+    "museu nacional soares dos reis": "museu",
+    "museu soares dos reis": "museu",
+    "auto retrato": "autorretrato",
+    "aurelia de sousa": "aurelia de souza",
+}
+
+
+@dataclass(frozen=True)
+class _ExcertoIndexado:
+    excerto: ExcertoConhecimento
+    chaves: frozenset[str]
+    texto: frozenset[str]
+
+    def pontuar(self, termos: set[str]) -> int:
+        return PESO_PALAVRA_CHAVE * len(termos & self.chaves) + len(termos & self.texto)
+
+
+@dataclass(frozen=True)
+class _Assunto:
+    """Aquilo de que a pergunta fala e o que sobra dela depois de tirar os nomes."""
+    candidatos: list[_ExcertoIndexado]
+    termos: set[str]
+    nomeado: bool
+
+
+def _contem(texto: str, expressao: str) -> bool:
+    return f" {expressao} " in f" {texto} "
+
+
+def _sem(texto: str, expressao: str) -> str:
+    return f" {texto} ".replace(f" {expressao} ", " ").strip()
+
+
+def _nomes_autor(autor: str) -> tuple[str, str]:
+    """Nome completo e apelido: «Henrique Pousão» também é só «Pousão»."""
+    completo = normalizar(autor)
+    return completo, completo.split(maxsplit=1)[-1].removeprefix("de ")
+
+
+class ClienteRAGLocal:
+    def __init__(self, obras: list[Obra], excertos: list[ExcertoConhecimento]):
+        self._autores = {obra.id: obra.autor for obra in obras}
+        self._titulos = {
+            obra.id: re.sub(r"^(o|a|os|as) ", "", normalizar(obra.titulo)) for obra in obras
+        }
+        self._indice = [
+            _ExcertoIndexado(
+                excerto,
+                chaves=frozenset(radical(chave) for chave in excerto.palavras_chave),
+                texto=_radicais(excerto.texto),
+            )
+            for excerto in excertos
+        ]
+
+    def consultar(
+        self, pergunta: str, historico: tuple[Turno, ...], obra_id: str | None = None
+    ) -> RespostaAssistente:
+        if obra_id is not None and obra_id not in self._titulos:
+            raise ObraDesconhecidaError("Obra desconhecida")
+
+        texto = self._preparar(pergunta)
+        assunto = self._identificar_assunto(texto, obra_id or self._obra_do_historico(historico))
+        fala_do_acervo = assunto.nomeado or bool(_radicais(texto) & VOCABULARIO_ACERVO)
+
+        if not assunto.candidatos and not assunto.nomeado:
+            return self._responder_sem_assunto(assunto.termos, fala_do_acervo)
+
+        excerto = self._recuperar(assunto, fala_do_acervo)
+        if excerto is not None:
+            return self._responder_com(excerto)
+        if fala_do_acervo:
+            return RespostaAssistente(
+                TipoResposta.SEM_INFORMACAO,
+                MENSAGEM_SEM_INFORMACAO,
+                sugestoes=self._sugerir(assunto.candidatos),
+            )
+        return self._recusar()
+
+    @staticmethod
+    def _preparar(pergunta: str) -> str:
+        texto = normalizar(pergunta)
+        for variante, forma in VARIANTES.items():
+            if _contem(texto, variante):
+                texto = f" {texto} ".replace(f" {variante} ", f" {forma} ").strip()
+        return texto
+
+    def _obra_nomeada(self, texto: str) -> str | None:
+        for obra_id, titulo in self._titulos.items():
+            if _contem(texto, titulo):
+                return obra_id
+        return None
+
+    def _obra_do_historico(self, historico: tuple[Turno, ...]) -> str | None:
+        # Permite «E quem a fez?» depois de uma pergunta que nomeou a obra
+        for pergunta, _resposta in reversed(historico):
+            obra_id = self._obra_nomeada(self._preparar(pergunta))
+            if obra_id is not None:
+                return obra_id
+        return None
+
+    def _identificar_assunto(self, texto: str, obra_contexto: str | None) -> _Assunto:
+        # O que a pergunta nomeia vale mais do que a obra aberta no ecrã ou no histórico
+        obra_id = self._obra_nomeada(texto)
+        if obra_id is not None:
+            resto = _sem(texto, self._titulos[obra_id])
+            for nome in _nomes_autor(self._autores[obra_id]):
+                resto = _sem(resto, nome)
+            return _Assunto(self._excertos_da_obra(obra_id), self._termos(resto), True)
+
+        for autor in dict.fromkeys(self._autores.values()):
+            for nome in _nomes_autor(autor):
+                if _contem(texto, nome):
+                    termos = self._termos(_sem(texto, nome))
+                    return _Assunto(self._excertos_do_autor(autor), termos, True)
+
+        if _contem(texto, "museu"):
+            do_museu = [
+                item for item in self._indice
+                if item.excerto.obra_id is None and item.excerto.autor is None
+            ]
+            return _Assunto(do_museu, self._termos(texto), True)
+
+        candidatos = [] if obra_contexto is None else self._excertos_da_obra(obra_contexto)
+        # Uma obra aberta sem excertos continua a ser um assunto identificado
+        nomeado = obra_contexto is not None and not candidatos
+        return _Assunto(candidatos, self._termos(texto), nomeado)
+
+    def _excertos_da_obra(self, obra_id: str) -> list[_ExcertoIndexado]:
+        autor = self._autores[obra_id]
+        return [item for item in self._indice if item.excerto.obra_id == obra_id] + [
+            item for item in self._indice if item.excerto.autor == autor
+        ]
+
+    def _excertos_do_autor(self, autor: str) -> list[_ExcertoIndexado]:
+        return [item for item in self._indice if item.excerto.autor == autor] + [
+            item for item in self._indice
+            if item.excerto.obra_id and self._autores.get(item.excerto.obra_id) == autor
+        ]
+
+    @staticmethod
+    def _termos(texto: str) -> set[str]:
+        palavras = [palavra for palavra in texto.split() if palavra not in PALAVRAS_VAZIAS]
+        return {radical(palavra) for palavra in palavras} - REFERENCIAS_OBRA
+
+    @staticmethod
+    def _recuperar(assunto: _Assunto, fala_do_acervo: bool) -> ExcertoConhecimento | None:
+        if not assunto.candidatos:
+            return None
+        if not assunto.termos:
+            # «Fala-me de O Desterrado»: serve a apresentação geral, que é o primeiro excerto
+            return assunto.candidatos[0].excerto if fala_do_acervo else None
+
+        melhor = max(assunto.candidatos, key=lambda item: item.pontuar(assunto.termos))
+        essenciais = (assunto.termos - INTERROGATIVAS) or assunto.termos
+        encontrados = essenciais & (melhor.chaves | melhor.texto)
+        # Se nada na pergunta aponta para o acervo, uma palavra em comum pode ser acaso
+        # («capital de Itália» no ecrã de uma paisagem italiana): exige-se tudo
+        minimo = COBERTURA_MINIMA if fala_do_acervo else 1
+        if len(encontrados) / len(essenciais) < minimo:
+            return None
+        return melhor.excerto
+
+    def _responder_sem_assunto(
+        self, termos: set[str], fala_do_acervo: bool
+    ) -> RespostaAssistente:
+        # Sem obra, autor ou museu na pergunta, só se responde quando todas as palavras
+        # são palavras-chave de um único excerto (ex.: «Quem é Caim?»)
+        essenciais = termos - INTERROGATIVAS
+        exatos = [item for item in self._indice if essenciais and essenciais <= item.chaves]
+        if len(exatos) == 1:
+            return self._responder_com(exatos[0].excerto)
+        if fala_do_acervo:
+            return RespostaAssistente(
+                TipoResposta.OBRA_POR_IDENTIFICAR,
+                MENSAGEM_OBRA_POR_IDENTIFICAR,
+                sugestoes=self._sugerir(),
+            )
+        return self._recusar()
+
+    @staticmethod
+    def _responder_com(excerto: ExcertoConhecimento) -> RespostaAssistente:
+        return RespostaAssistente(
+            TipoResposta.RESPONDIDA,
+            excerto.texto,
+            fontes=(excerto.fonte,),
+        )
+
+    def _recusar(self) -> RespostaAssistente:
+        return RespostaAssistente(
+            TipoResposta.FORA_DE_AMBITO, MENSAGEM_FORA_DE_AMBITO, sugestoes=self._sugerir()
+        )
+
+    def _sugerir(self, preferidos: list[_ExcertoIndexado] | None = None) -> tuple[str, ...]:
+        # Só perguntas da própria base: garante que as sugestões têm resposta
+        perguntas = [
+            item.excerto.pergunta_exemplo
+            for item in [*(preferidos or []), *self._indice]
+            if item.excerto.pergunta_exemplo
+        ]
+        return tuple(dict.fromkeys(perguntas))[:MAX_SUGESTOES]

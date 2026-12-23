@@ -1,0 +1,1349 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 91cda34..3d4297c 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -7,6 +7,12 @@ e este projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
+ 
+ ## [Unreleased]
+ 
++### Added
++- **Assistente virtual sobre obras (`#4`, US-03):** `POST /api/assistente/perguntas` e `DELETE /api/assistente/sessoes/{sessao_id}`, `ClienteRAGLocal`, `ConhecimentoRepositorySQLite`, `data/base_conhecimento.json` com fontes do site oficial do MNSR e `scripts/carregar_conhecimento.py`.
++
++### Changed
++- **`ServicoAssistenteIA` (`#4`):** devolve `RespostaAssistente` (tipo, texto, fontes e sugestões) em vez de texto simples, aceita `obra_id` e guarda no máximo 1000 sessões em memória.
++
+ ## [1.0.0-rc.1] - 2026-12-22
+ 
+ Primeira *release candidate* da v1 (âmbito definido em `docs/adr/ADR-006-ambito-v1.md`:
+diff --git a/README.md b/README.md
+index 2b1bbd6..c35569a 100644
+--- a/README.md
++++ b/README.md
+@@ -111,6 +111,10 @@ Para definir uma variável no terminal antes de arrancar a API:
+ # Pode correr-se outra vez sem duplicar nada nem apagar as descobertas.
+ .venv\Scripts\python -m scripts.carregar_desafio
+ 
++# Carrega a base de conhecimento do assistente virtual (data/base_conhecimento.json).
++# Correr de novo sempre que o ficheiro mudar e reiniciar a API, que a guarda em memória.
++.venv\Scripts\python -m scripts.carregar_conhecimento
++
+ # Arranca a API em [http://127.0.0.1:8000](http://127.0.0.1:8000) com o uvicorn. "src.main:app" é o objeto app do ficheiro src/main.py.
+ # --reload reinicia o servidor sozinho sempre que um ficheiro .py muda (só para desenvolvimento). Para parar: Ctrl+C.
+ .venv\Scripts\python -m uvicorn src.main:app --reload --port 8000
+@@ -125,6 +129,10 @@ python -m scripts.carregar_acervo
+ # Pode correr-se outra vez sem duplicar nada nem apagar as descobertas.
+ python -m scripts.carregar_desafio
+ 
++# Carrega a base de conhecimento do assistente virtual (data/base_conhecimento.json).
++# Correr de novo sempre que o ficheiro mudar e reiniciar a API, que a guarda em memória.
++python -m scripts.carregar_conhecimento
++
+ # Arranca a API em http://127.0.0.1:8000 com o uvicorn. "src.main:app" é o objeto app do ficheiro src/main.py.
+ # --reload reinicia o servidor sozinho sempre que um ficheiro .py muda (só para desenvolvimento). Para parar: Ctrl+C.
+ uvicorn src.main:app --reload --port 8000
+@@ -188,6 +196,40 @@ Usa um **UUID v4** válido em `sessao_id` e um código QR existente em `data/des
+      }
+ ```
+ 
++## Exemplo3: Perguntar ao assistente virtual (`POST /api/assistente/perguntas`)
++O `obra_id` é opcional: vai preenchido quando a pergunta é feita no ecrã de uma obra.
++### Pedido
++```json
++{
++  "sessao_id": "550e8400-e29b-41d4-a716-446655440000",
++  "pergunta": "Qual o significado dos símbolos neste quadro?",
++  "obra_id": "autorretrato-aurelia-de-souza"
++}
++```
++### Resposta (200 OK)
++```json
++{
++  "tipo": "respondida",
++  "texto": "O museu descreve o retrato como enigmático e inquietante: o rosto parece uma máscara e deixa em dúvida se a pintora se quer ou não revelar. A obra afasta-se das convenções do século XIX e é considerada uma obra-prima do autorretrato em Portugal.",
++  "fontes": [
++    {
++      "titulo": "Museu Nacional Soares dos Reis — ficha da obra «Autorretrato de Aurélia de Souza»",
++      "url": "https://museusoaresdosreis.gov.pt/colecao/self-portrait-of-aurelia-de-souza/?lang=en"
++    }
++  ],
++  "sugestoes": []
++}
++```
++
++| `tipo` | Quando acontece |
++| --- | --- |
++| `respondida` | Há um excerto que responde; `fontes` traz pelo menos uma |
++| `fora_de_ambito` | A pergunta não é sobre o museu; `sugestoes` traz 2 ou 3 perguntas |
++| `obra_por_identificar` | A pergunta é sobre uma obra, mas não se sabe qual |
++| `sem_informacao` | É sobre o museu, mas a base de conhecimento não tem a resposta |
++
++`DELETE /api/assistente/sessoes/{sessao_id}` apaga o histórico da conversa (`204`).
++
+ ### O que significa a resposta `429 Too Many Requests`?
+ 
+ As rotas principais da API aplicam **limite de pedidos (*rate limiting*) em memória por IP real da ligação** (`request.client.host`, ignorando cabeçalhos `X-Forwarded-For`). Se um cliente ultrapassar o limite configurado numa janela de tempo, a API devolve:
+@@ -231,6 +273,7 @@ esof-2026-equipa01-mnsr/
+ | `src/presentation/obras_api.py` | Apresentação | Rota `GET /api/obras` e o modelo `ObraResposta`, que define os campos que saem na API |
+ | `src/presentation/roteiros_api.py` | Apresentação | Rota `POST /api/roteiros` e modelos de pedido/resposta (`PedidoRoteiro` com `TipoRoteiro`, `TemaRoteiro` e `extra="forbid"`); devolve `200`, `400` (duração inválida ou roteiro indisponível) ou `422` (apenas pedidos mal formados) |
+ | `src/presentation/desafios_api.py` | Apresentação | Rota `POST /api/desafios/validar`: valida o pedido e responde `200`, `404` ou `422` |
++| `src/presentation/assistente_api.py` | Apresentação | Rotas `POST /api/assistente/perguntas` e `DELETE /api/assistente/sessoes/{sessao_id}` (US-03); responde `200`, `204`, `404` ou `422` e nunca escreve a pergunta nos logs |
+ | `src/presentation/dependencias.py` | Apresentação | Monta os serviços com os repositórios reais (acervo, roteiros e caça ao tesouro); abre e fecha a ligação à base de dados em cada pedido |
+ | `src/presentation/rate_limit.py` | Apresentação | `LimitadorPedidos`: limita pedidos em memória por IP real (`request.client.host`), devolvendo `HTTP 429` + `Retry-After` |
+ | `src/business/modelos.py` | Negócio | Modelos de domínio partilhados pelas camadas, como `Obra` (com `categoria`) e `Roteiro` |
+@@ -242,14 +285,18 @@ esof-2026-equipa01-mnsr/
+ | `src/business/vouchers.py` | Negócio | `ServicoVouchers`: emite um voucher por sessão a partir da 3.ª obra, válido até ao fecho do museu, e resgata-o uma só vez (US-08) |
+ | `src/business/calculador_afluencia.py` | Negócio | `CalculadorAfluencia` e `Sala`: calcula o nível de afluência (Baixa/Média/Elevada) e a ocupação total entre salas contíguas evitando ciclos |
+ | `src/business/servico_assistente_ia.py` | Negócio | `ServicoAssistenteIA` e protocolo `ClienteRAG`: gere histórico em memória limitado a 10 trocas por sessão anónima (UUID v4) e liberta-o ao fechar |
++| `src/business/cliente_rag_local.py` | Negócio | `ClienteRAGLocal`: identifica a obra, o autor ou o museu na pergunta, escolhe o excerto mais relevante da base de conhecimento e devolve-o com a fonte, sem LLM (US-03) |
+ | `src/persistence/base_dados.py` | Persistência | Caminho da base de dados SQLite e abertura das ligações |
+ | `src/persistence/obra_repository.py` | Persistência | `ObraRepositorySQLite`: o único sítio com SQL das obras, com lista de colunas centralizada (`COLUNAS`) e queries parametrizadas |
+ | `src/persistence/caca_tesouro_repository.py` | Persistência | `CacaTesouroRepositorySQLite`: QR Codes do desafio, descobertas por sessão e vouchers, com SQL parametrizado |
++| `src/persistence/conhecimento_repository.py` | Persistência | `ConhecimentoRepositorySQLite`: excertos da base de conhecimento do assistente e respetivas fontes |
+ | `scripts/carregar_acervo.py` | Apoio | Lê `data/acervo.json` e grava as obras na base de dados (`python -m scripts.carregar_acervo`) |
+ | `scripts/carregar_desafio.py` | Apoio | Lê `data/desafio_qr.json` e grava os QR Codes na base de dados (`python -m scripts.carregar_desafio`) |
++| `scripts/carregar_conhecimento.py` | Apoio | Lê `data/base_conhecimento.json` e substitui os excertos na base de dados (`python -m scripts.carregar_conhecimento`) |
+ | `scripts/verificar.py` | Apoio | Corre o pylint, os testes com cobertura e o pip-audit, como o CI (`python -m scripts.verificar`) |
+ | `data/acervo.json` | Dados | Obras de exemplo do acervo do MNSR (as salas são fictícias) |
+ | `data/desafio_qr.json` | Dados | QR Codes do desafio: código, obra e pontos. Códigos gerados com `secrets` |
++| `data/base_conhecimento.json` | Dados | Excertos sobre as obras, os autores e o museu, escritos a partir do site oficial do MNSR, com o endereço da fonte em cada um |
+ | `tests/unit/` | Testes | Testam o negócio e regras isoladas (estratégias, roteiros, desafios, recompensas, vouchers, afluência, logging, config e rate limit) com mocks |
+ | `tests/integration/` | Testes | Testam repositórios e serviços integrados com SQLite em memória, scripts de carga e histórico do assistente de IA |
+ | `tests/e2e/` | Testes | Fazem pedidos HTTP à API inteira com `TestClient` (obras, roteiros, desafios, observabilidade e rate limit) |
+diff --git a/data/base_conhecimento.json b/data/base_conhecimento.json
+new file mode 100644
+index 0000000..8deb755
+--- /dev/null
++++ b/data/base_conhecimento.json
+@@ -0,0 +1,24 @@
++[
++  {"id": "desterrado-geral", "obra_id": "desterrado", "autor": null, "palavras_chave": ["quem", "quando", "onde", "autor", "fez", "feito", "feita", "criou", "criada", "data", "ano", "material", "mármore", "roma", "técnica"], "texto": "«O Desterrado» é uma escultura em mármore de Carrara de António Soares dos Reis, feita em Roma em 1872. Foi a prova final do seu curso de escultura como bolseiro no estrangeiro e está classificada como Tesouro Nacional.", "fonte_titulo": "Museu Nacional Soares dos Reis — ficha da obra «O Desterrado»", "fonte_url": "https://museusoaresdosreis.gov.pt/colecao/the-outcast/?lang=en", "pergunta_exemplo": ""},
++  {"id": "desterrado-significado", "obra_id": "desterrado", "autor": null, "palavras_chave": ["significado", "simboliza", "símbolo", "representa", "mensagem", "interpretação", "saudade", "exílio", "triste", "sentimento", "inspiração", "inspirado", "inspirou", "poema", "herculano"], "texto": "A figura solitária e pensativa, sentada num rochedo batido pelo mar, exprime a saudade da terra natal e liga-se à ideia romântica de evasão. Soares dos Reis inspirou-se no poema «Tristezas do Desterro», de Alexandre Herculano.", "fonte_titulo": "Museu Nacional Soares dos Reis — ficha da obra «O Desterrado»", "fonte_url": "https://museusoaresdosreis.gov.pt/colecao/the-outcast/?lang=en", "pergunta_exemplo": "Qual é o significado de O Desterrado?"},
++  {"id": "autorretrato-geral", "obra_id": "autorretrato-aurelia-de-souza", "autor": null, "palavras_chave": ["quem", "quando", "onde", "autora", "fez", "feito", "feita", "pintado", "criou", "data", "ano", "material", "óleo", "tela", "técnica", "paris"], "texto": "O «Autorretrato» de Aurélia de Souza é um óleo sobre tela de cerca de 1900, presumivelmente pintado em Paris. É um dos vários autorretratos da pintora e está classificado como Tesouro Nacional.", "fonte_titulo": "Museu Nacional Soares dos Reis — ficha da obra «Autorretrato de Aurélia de Souza»", "fonte_url": "https://museusoaresdosreis.gov.pt/colecao/self-portrait-of-aurelia-de-souza/?lang=en", "pergunta_exemplo": ""},
++  {"id": "autorretrato-significado", "obra_id": "autorretrato-aurelia-de-souza", "autor": null, "palavras_chave": ["significado", "simboliza", "símbolo", "representa", "mensagem", "interpretação", "enigmático", "máscara", "rosto", "expressão", "moderno"], "texto": "O museu descreve o retrato como enigmático e inquietante: o rosto parece uma máscara e deixa em dúvida se a pintora se quer ou não revelar. A obra afasta-se das convenções do século XIX e é considerada uma obra-prima do autorretrato em Portugal.", "fonte_titulo": "Museu Nacional Soares dos Reis — ficha da obra «Autorretrato de Aurélia de Souza»", "fonte_url": "https://museusoaresdosreis.gov.pt/colecao/self-portrait-of-aurelia-de-souza/?lang=en", "pergunta_exemplo": "Qual é o significado do Autorretrato de Aurélia de Souza?"},
++  {"id": "autorretrato-composicao", "obra_id": "autorretrato-aurelia-de-souza", "autor": null, "palavras_chave": ["composição", "cor", "cores", "vermelho", "casaco", "preto", "fundo", "simetria", "camafeu"], "texto": "A figura surge de frente, sobre um fundo preto que contrasta com o casaco vermelho. O rosto está no centro exato da tela e a simetria é marcada por uma linha vertical que passa pelo cabelo, pelo rosto, pelo camafeu e pela renda da blusa.", "fonte_titulo": "Museu Nacional Soares dos Reis — ficha da obra «Autorretrato de Aurélia de Souza»", "fonte_url": "https://museusoaresdosreis.gov.pt/colecao/self-portrait-of-aurelia-de-souza/?lang=en", "pergunta_exemplo": ""},
++  {"id": "capri-geral", "obra_id": "casas-brancas-de-capri", "autor": null, "palavras_chave": ["quem", "quando", "onde", "autor", "fez", "feito", "feita", "pintado", "criou", "data", "ano", "material", "óleo", "tela", "técnica", "capri"], "texto": "«Casas Brancas de Capri» é uma paisagem a óleo sobre tela do pintor naturalista Henrique Pousão, de 1882. Está classificada como Tesouro Nacional.", "fonte_titulo": "Museu Nacional Soares dos Reis — ficha da obra «Casas Brancas de Capri»", "fonte_url": "https://museusoaresdosreis.gov.pt/colecao/white-houses-of-capri/?lang=en", "pergunta_exemplo": ""},
++  {"id": "capri-luz", "obra_id": "casas-brancas-de-capri", "autor": null, "palavras_chave": ["luz", "cor", "cores", "composição", "formas", "geométricas", "estilo", "arquitetura"], "texto": "Pousão junta o sentido narrativo do motivo a uma linguagem mais sintética, visível nas formas geométricas da arquitetura. A luz mediterrânica acentua as formas e os contrastes de cor.", "fonte_titulo": "Museu Nacional Soares dos Reis — ficha da obra «Casas Brancas de Capri»", "fonte_url": "https://museusoaresdosreis.gov.pt/colecao/white-houses-of-capri/?lang=en", "pergunta_exemplo": "Como é usada a luz em Casas Brancas de Capri?"},
++  {"id": "capri-contexto", "obra_id": "casas-brancas-de-capri", "autor": null, "palavras_chave": ["porquê", "contexto", "história", "viagem", "itália", "bolsa", "bolseiro", "saúde"], "texto": "No final de 1881, Pousão trocou Paris por Itália à procura de um clima melhor para a sua saúde frágil. Ficou cerca de dois anos, e esta pintura fez parte da segunda remessa de obras de bolseiro enviada à Academia Portuense de Belas Artes.", "fonte_titulo": "Museu Nacional Soares dos Reis — ficha da obra «Casas Brancas de Capri»", "fonte_url": "https://museusoaresdosreis.gov.pt/colecao/white-houses-of-capri/?lang=en", "pergunta_exemplo": ""},
++  {"id": "caim-geral", "obra_id": "infancia-de-caim", "autor": null, "palavras_chave": ["quem", "quando", "autor", "fez", "feito", "feita", "criou", "data", "ano", "material", "mármore", "técnica", "prémio", "comprou"], "texto": "«Infância de Caim» é uma escultura em mármore de Carrara de António Teixeira Lopes, de 1890. Foi premiada no Salon desse ano e comprada pela Câmara do Porto numa exposição no Palácio da Bolsa.", "fonte_titulo": "Museu Nacional Soares dos Reis — ficha da obra «Infância de Caim»", "fonte_url": "https://museusoaresdosreis.gov.pt/colecao/cains-childhood/?lang=en", "pergunta_exemplo": ""},
++  {"id": "caim-significado", "obra_id": "infancia-de-caim", "autor": null, "palavras_chave": ["significado", "simboliza", "símbolo", "representa", "mensagem", "interpretação", "inveja", "caim", "bíblia", "bíblica", "expressão", "corpo", "modelo"], "texto": "A escultura representa a figura bíblica de Caim, que personifica sobretudo a Inveja. O corpo magro da criança, a expressão perturbada, os braços tensos e as mãos crispadas reforçam essa leitura.", "fonte_titulo": "Museu Nacional Soares dos Reis — ficha da obra «Infância de Caim»", "fonte_url": "https://museusoaresdosreis.gov.pt/colecao/cains-childhood/?lang=en", "pergunta_exemplo": "O que simboliza a Infância de Caim?"},
++  {"id": "flor-geral", "obra_id": "flor-agreste", "autor": null, "palavras_chave": ["quem", "quando", "onde", "autor", "fez", "feito", "feita", "criou", "data", "ano", "material", "mármore", "técnica", "vendida"], "texto": "«Flor Agreste» é um busto em mármore de Carrara de António Soares dos Reis. O museu data o mármore de 1881 e situa a criação da peça em 1878; foi vendido em 1881 numa exposição-bazar do Centro Artístico Portuense, no Palácio de Cristal.", "fonte_titulo": "Museu Nacional Soares dos Reis — ficha da obra «Flor Agreste»", "fonte_url": "https://museusoaresdosreis.gov.pt/colecao/flor-agreste/?lang=en", "pergunta_exemplo": ""},
++  {"id": "flor-modelo", "obra_id": "flor-agreste", "autor": null, "palavras_chave": ["quem", "modelo", "retratada", "rapariga", "menina", "carvoeiro", "representa"], "texto": "Pensa-se que a modelo de «Flor Agreste» foi a filha de um carvoeiro que passava pelo ateliê de Soares dos Reis.", "fonte_titulo": "Museu Nacional Soares dos Reis — ficha da obra «Flor Agreste»", "fonte_url": "https://museusoaresdosreis.gov.pt/colecao/flor-agreste/?lang=en", "pergunta_exemplo": "Quem foi a modelo de Flor Agreste?"},
++  {"id": "flor-reproducoes", "obra_id": "flor-agreste", "autor": null, "palavras_chave": ["reproduções", "cópias", "famosa", "conhecida", "gesso"], "texto": "Depois da morte do escultor, o modelo em gesso serviu de matriz a muitas reproduções, em vários tamanhos e materiais, o que deu à obra uma divulgação extraordinária.", "fonte_titulo": "Museu Nacional Soares dos Reis — ficha da obra «Flor Agreste»", "fonte_url": "https://museusoaresdosreis.gov.pt/colecao/flor-agreste/?lang=en", "pergunta_exemplo": ""},
++  {"id": "conde-geral", "obra_id": "conde-de-ferreira", "autor": null, "palavras_chave": ["quando", "autor", "fez", "feito", "feita", "criou", "data", "ano", "material", "gesso", "mármore", "técnica", "cemitério", "agramonte"], "texto": "«Conde de Ferreira» é uma obra de António Soares dos Reis, de 1876. O museu guarda o gesso original; a estátua foi executada em mármore para o Cemitério de Agramonte, no Porto.", "fonte_titulo": "Museu Nacional Soares dos Reis — ficha da obra «Conde de Ferreira»", "fonte_url": "https://museusoaresdosreis.gov.pt/colecao/count-of-ferreira/?lang=en", "pergunta_exemplo": ""},
++  {"id": "conde-retratado", "obra_id": "conde-de-ferreira", "autor": null, "palavras_chave": ["quem", "retratado", "homem", "pessoa", "legado", "hospital", "escolas", "benfeitor", "importância"], "texto": "O retratado é Joaquim Ferreira dos Santos, Conde de Ferreira (1782-1866), homenageado como benfeitor. O legado que deixou à Santa Casa da Misericórdia do Porto financiou 120 escolas primárias e o Hospital do Conde de Ferreira, para doenças mentais.", "fonte_titulo": "Museu Nacional Soares dos Reis — ficha da obra «Conde de Ferreira»", "fonte_url": "https://museusoaresdosreis.gov.pt/colecao/count-of-ferreira/?lang=en", "pergunta_exemplo": "Quem foi o Conde de Ferreira?"},
++  {"id": "conde-simbolos", "obra_id": "conde-de-ferreira", "autor": null, "palavras_chave": ["significado", "símbolo", "simboliza", "representa", "farda", "uniforme", "brasão", "cruz", "faixa", "veste"], "texto": "O Conde veste a farda de Par do Reino, com o brasão português, a faixa e a Cruz de Cristo. A expressão transmite o prazer de quem reconhece o valor social do seu legado.", "fonte_titulo": "Museu Nacional Soares dos Reis — ficha da obra «Conde de Ferreira»", "fonte_url": "https://museusoaresdosreis.gov.pt/colecao/count-of-ferreira/?lang=en", "pergunta_exemplo": ""},
++  {"id": "autor-soares-dos-reis", "obra_id": null, "autor": "António Soares dos Reis", "palavras_chave": ["quem", "quando", "nasceu", "morreu", "vida", "biografia", "escultor", "alunos", "discípulos"], "texto": "António Soares dos Reis (1847-1889) foi um escultor ligado à Academia Portuense de Belas Artes e é um dos artistas mais representados na coleção do museu, a que dá o nome. Influenciou alunos como António Teixeira Lopes e Augusto Santo.", "fonte_titulo": "Museu Nacional Soares dos Reis — História do museu", "fonte_url": "https://museusoaresdosreis.gov.pt/museum/history/?lang=en", "pergunta_exemplo": ""},
++  {"id": "autor-teixeira-lopes", "obra_id": null, "autor": "António Teixeira Lopes", "palavras_chave": ["quem", "quando", "nasceu", "morreu", "vida", "biografia", "escultor", "aluno", "mestre"], "texto": "António Teixeira Lopes (1866-1942) foi um dos discípulos mais destacados de Soares dos Reis na escola de Belas Artes do Porto. É o autor de «Infância de Caim» (1890).", "fonte_titulo": "Museu Nacional Soares dos Reis — Coleção de Escultura", "fonte_url": "https://museusoaresdosreis.gov.pt/categoria-de-colecao/sculpture/?lang=en", "pergunta_exemplo": ""},
++  {"id": "autor-pousao", "obra_id": null, "autor": "Henrique Pousão", "palavras_chave": ["quem", "quando", "onde", "nasceu", "morreu", "vida", "biografia", "pintor"], "texto": "Henrique Pousão (1859-1884) foi um pintor naturalista. Nasceu em Vila Viçosa, onde também morreu, aos 25 anos.", "fonte_titulo": "Museu Nacional Soares dos Reis — «165th Anniversary of birth of Henrique Pousão»", "fonte_url": "https://museusoaresdosreis.gov.pt/165-anniversary-of-birth-of-henrique-pousao/?lang=en", "pergunta_exemplo": ""},
++  {"id": "autor-aurelia", "obra_id": null, "autor": "Aurélia de Souza", "palavras_chave": ["quem", "quando", "onde", "nasceu", "morreu", "vida", "biografia", "pintora"], "texto": "Aurélia de Souza (1866-1922) foi uma pintora portuguesa que morreu no Porto. O seu «Autorretrato», de cerca de 1900, é uma das obras marcantes da arte portuguesa na viragem do século.", "fonte_titulo": "Museu Nacional Soares dos Reis — «Women in the Museum's Painting Collection»", "fonte_url": "https://museusoaresdosreis.gov.pt/women-in-the-museums-painting-collection/?lang=en", "pergunta_exemplo": ""},
++  {"id": "museu-historia", "obra_id": null, "autor": null, "palavras_chave": ["quem", "quando", "história", "fundado", "fundou", "fundação", "origem", "criado", "criou", "abriu", "nome", "data", "ano", "pedro"], "texto": "O museu nasceu em 1833, quando D. Pedro IV criou no Porto um museu de pinturas e estampas, conhecido como Museu Portuense. Depois da implantação da República recebeu o nome de Soares dos Reis e em 1932 tornou-se Museu Nacional.", "fonte_titulo": "Museu Nacional Soares dos Reis — História do museu", "fonte_url": "https://museusoaresdosreis.gov.pt/museum/history/?lang=en", "pergunta_exemplo": ""},
++  {"id": "museu-edificio", "obra_id": null, "autor": null, "palavras_chave": ["onde", "fica", "edifício", "palácio", "carrancas", "arquitetura", "instalado", "construído", "casa", "sede"], "texto": "Desde 1940, o museu está instalado no Palácio dos Carrancas, um edifício neoclássico mandado construir em 1795 pela família Morais e Castro. Em 2001 foi remodelado segundo projeto de Fernando Távora.", "fonte_titulo": "Museu Nacional Soares dos Reis — História do museu", "fonte_url": "https://museusoaresdosreis.gov.pt/museum/history/?lang=en", "pergunta_exemplo": ""}
++]
+diff --git a/docs/AI_LOG.md b/docs/AI_LOG.md
+index 3034dcc..1e0995a 100644
+--- a/docs/AI_LOG.md
++++ b/docs/AI_LOG.md
+@@ -34,4 +34,4 @@
+ | 2026-12-21 | #58             | Gemini | Refatorização do padrão Strategy nos roteiros (`RoteiroExpressStrategy`, `RoteiroTematicoStrategy`, `RoteiroFamiliaStrategy`), seleção por dicionário sem `if/elif`, `TipoRoteiro` e `TemaRoteiro` em `Enum`, HTTP 400 vs 422, testes (empates, tema sem obras, OCP e 200 obras < 1,5 s) e atualização da `ADR-004`, `ARQUITETURA.md` e `README.md`. | Código das estratégias, `ServicoRoteiros`, `PedidoRoteiro` com `Enum` e `@model_validator`, testes unitários e E2E, diagramas UML atualizados, secção Strategy da `ADR-004` e tabela de ficheiros do `README.md`. | Revisto manualmente pela equipa: confirmado o uso de dicionário (`ESTRATEGIAS_ROTEIRO`) sem `if/elif`, validação fechada por `Enum` (`422` apenas para pedidos mal formados e `400` para duração inválida/roteiro indisponível), consistência entre `src/` e os diagramas de `ARQUITETURA.md`/`ADR-004`, e execução de `.venv\Scripts\python -m scripts.verificar` (todos os testes verdes, cobertura ≥ 80 %, `pylint` ≥ 8 e `pip-audit` sem vulnerabilidades). | Médio |
+ | 2026-12-21 | #61             | Gemini | Pedido de criação de `docs/adr/ADR-006-ambito-v1.md` (âmbito v1 de 04/12 em snippets com testes) e `docs/DIVIDA_TECNICA.md` segundo a prática S13/M6.4 (quadrante de Fowler, itens mínimos, controlos «Previsto» do `SEGURANCA.md`, limitações, recomendações e ligações cruzadas com `SEGURANCA.md` e `README.md`). | Proposta de `ADR-006-ambito-v1.md` (estado `Aceite`, data `2026-12-04`, 3 alternativas e mitigação do RNF-02), `docs/DIVIDA_TECNICA.md` (`DT-01` a `DT-11` com quadrante de Fowler, impacto, plano de pagamento e rastreabilidade por issue) e atualizações de links em `docs/SEGURANCA.md` (§3.2 e §5) e `README.md`. | Revisto manualmente face ao repositório: confirmado estado `Aceite` e data `04/12` na `ADR-006`; validado que os 4 controlos «Previsto» de `docs/SEGURANCA.md` (§2 e §3.2) correspondem a `DT-06`–`DT-09`, que `#5`, `#6` e `#27` constam em `DT-01` e que os nomes de módulos/ficheiros (`src/main.py`, `rate_limit.py`, `vouchers.py`, `servico_assistente_ia.py`, `calculador_afluencia.py`) existem no código; verificados todos os links relativos entre os 4 ficheiros e confirmado estado verde com `python -m scripts.verificar`. | Baixo |
+ | 2026-12-21 | #64             | Gemini | Implementação da versão com IA da pesquisa de obras por autor (camadas de negócio, persistência SQLite parametrizada, rota GET /api/obras?autor=..., testes unitários/integração/E2E e estrutura de docs/ESTUDO_AB.md) | Proposta de `pesquisar_por_autor` e `MAX_TAMANHO_AUTOR` em `src/business/acervo.py`, `listar_por_autor` com `WHERE autor = ?` em `src/persistence/obra_repository.py`, query param `autor` com `min_length=1` e `max_length=100` em `src/presentation/obras_api.py`, testes BDD (incluindo `' OR '1'='1`) e tabela de `docs/ESTUDO_AB.md`. | Revisto face à arquitetura em 3 camadas (ADR-001) e critérios da #64; validado o comportamento dos testes existentes sem `autor`, confirmada a parametrização SQL (`?`), preenchida a tabela de `docs/ESTUDO_AB.md` com métricas reais e executado `python -m scripts.verificar` (pytest, cobertura ≥ 80 %, pylint e pip-audit). | Baixo |
+-
++| 2026-12-22 | #4 (US-03)      | Claude (Opus 5.6) | Ajuda na implementação da issue #4 (consulta ao assistente virtual sobre obras). | `ClienteRAGLocal`, `ConhecimentoRepositorySQLite`, `assistente_api.py`, `data/base_conhecimento.json` escrito a partir do site do MNSR, script de carga, testes e documentação. | **POR PREENCHER antes do PR:** o que foi revisto, confirmado e alterado pela equipa. | Médio |
+diff --git a/docs/ARQUITETURA.md b/docs/ARQUITETURA.md
+index 619f65f..4661af0 100644
+--- a/docs/ARQUITETURA.md
++++ b/docs/ARQUITETURA.md
+@@ -261,35 +261,36 @@ sequenceDiagram
+     end
+   end
+ ```
+-### US-03 (Assistente de IA — resposta baseada no acervo; fluxo previsto)
++### US-03 (Assistente virtual — resposta baseada no acervo)
++
++O `ClienteRAGLocal` devolve o próprio excerto verificado, sem LLM. Um cliente com LLM pode
++substituí-lo sem mudar o serviço, porque ambos cumprem o protocolo `ClienteRAG`.
++A interface (`AssistenteView`) continua prevista e fora da v1 (ADR-006).
+ 
+ ```mermaid
+ sequenceDiagram
+   autonumber
+   actor Visitante
+-  participant UI as AssistenteView (Apresentação)
+-  participant API as AssistenteController (Apresentação)
++  participant API as assistente_api (Apresentação)
+   participant Srv as ServicoAssistenteIA (Negócio)
+-  participant RAG as ClienteRAG
+-  participant Acervo as Fontes verificáveis do acervo
+-
+-  Visitante->>UI: Faz uma pergunta sobre uma obra
+-  UI->>API: Envia pergunta e UUID v4 anónimo da sessão
+-  API->>Srv: obter_informacao(sessao_id, pergunta)
+-  Srv->>RAG: consultar(pergunta, histórico da sessão)
+-  RAG->>Acervo: Procurar informação relevante
+-  alt Existe fonte suficiente
+-    Acervo-->>RAG: Excerto(s) e referência(s)
+-    RAG-->>Srv: Resposta fundamentada e fontes
+-    Srv-->>API: Resposta e fontes
+-    API-->>UI: 200 (resposta e fontes)
+-    UI-->>Visitante: Apresenta a resposta com as fontes
+-  else Não existe fonte suficiente
+-    Acervo-->>RAG: Nenhuma fonte relevante
+-    RAG-->>Srv: "Não sei responder com a informação disponível."
+-    Srv-->>API: Resposta sem especulação
+-    API-->>UI: 200 (resposta sem fonte)
+-    UI-->>Visitante: Informa que não sabe
++  participant RAG as ClienteRAGLocal (Negócio)
++
++  Note over RAG: Índice em memória, criado no primeiro pedido a partir do SQLite
++  Visitante->>API: POST /api/assistente/perguntas (sessao_id, pergunta, obra_id opcional)
++  API->>Srv: obter_informacao(sessao_id, pergunta, obra_id)
++  Srv->>RAG: consultar(pergunta, histórico da sessão, obra_id)
++  RAG->>RAG: Identificar o assunto e pontuar os excertos
++  alt Existe um excerto relevante
++    RAG-->>Srv: respondida (texto e fontes)
++  else A pergunta não é sobre o museu
++    RAG-->>Srv: fora_de_ambito (até 3 perguntas sugeridas)
++  else Não se sabe de que obra se fala
++    RAG-->>Srv: obra_por_identificar
++  else A base de conhecimento não tem a resposta
++    RAG-->>Srv: sem_informacao ("Não sei responder com a informação disponível.")
+   end
++  Srv->>Srv: Guardar a troca no histórico (máximo de 10 por sessão)
++  Srv-->>API: RespostaAssistente
++  API-->>Visitante: 200 (tipo, texto, fontes, sugestoes)
+ ```
+ ---
+diff --git a/docs/DIVIDA_TECNICA.md b/docs/DIVIDA_TECNICA.md
+index 95fb2e3..5a7a243 100644
+--- a/docs/DIVIDA_TECNICA.md
++++ b/docs/DIVIDA_TECNICA.md
+@@ -15,19 +15,20 @@ Cada item é classificado segundo o **Quadrante da Dívida Técnica de Martin Fo
+ - **Como se paga:** Implementar a PWA com `Service Worker` (Cache Storage para estáticos, imagens e mapa), `IndexedDB` para o acervo versionado, roteiros e progresso anónimo da caça ao tesouro, e leitura de QR Codes via câmara em HTTPS.
+ - **Issue:** `#5`, `#6` e `#27` (permanecem no Backlog).
+ 
+-### DT-02 — Módulos de quiz textual, vouchers, afluência e assistente de IA sem rota REST
++### DT-02 — Módulos de quiz textual, vouchers e afluência sem rota REST
+ - **Quadrante de Fowler:** Prudente e Deliberada
+ - **Porquê:** Seguindo a [ADR-006](adr/ADR-006-ambito-v1.md), a equipa priorizou a implementação da lógica de negócio e respetivos testes isolados (`DesafioQuizTextual` em `src/business/caca_tesouro.py`, `ValidadorRecompensa` em `src/business/validador_recompensa.py`, `ServicoVouchers` em `src/business/vouchers.py`, `CalculadorAfluencia` em `src/business/calculador_afluencia.py` e `ServicoAssistenteIA` em `src/business/servico_assistente_ia.py`). Em `src/main.py` apenas foram registadas as rotas `GET /api/obras`, `POST /api/roteiros` e `POST /api/desafios/validar`.
+-- **Impacto:** Apesar de testados ao nível unitário e de integração (com SQLite em memória no caso dos vouchers), estes quatro módulos não estão acessíveis por HTTP nem integrados numa experiência ponta-a-ponta para o cliente.
++- **Impacto:** Apesar de testados ao nível unitário e de integração (com SQLite em memória no caso dos vouchers), estes três módulos não estão acessíveis por HTTP nem integrados numa experiência ponta-a-ponta para o cliente.
+ - **Como se paga:** Criar os respetivos *routers* FastAPI em `src/presentation/` (ex.: `vouchers_api.py`, `afluencia_api.py`, `assistente_api.py` e suporte a `QUIZ_TEXTUAL` em `desafios_api.py`), ligar as dependências em `src/presentation/dependencias.py`, registar em `src/main.py` com `exigir_limite_pedidos` e adicionar testes E2E em `tests/e2e/`.
++- **Atualização (`#4`):** o assistente virtual deixou de fazer parte deste item: tem as rotas `POST /api/assistente/perguntas` e `DELETE /api/assistente/sessoes/{sessao_id}` em `src/presentation/assistente_api.py`.
+ - **Issue:** Sem issue criada para a exposição das rotas REST (as regras de negócio de afluência e vouchers tiveram origem nas issues `#17` e `#18`).
+ 
+-### DT-03 — Assistente de IA (LLM/RAG) testado apenas com mocks
++### DT-03 — Assistente virtual sem LLM e com pesquisa por palavras
+ - **Quadrante de Fowler:** Prudente e Deliberada
+-- **Porquê:** Para evitar custos de API, dependências pesadas de inferência e falhas não determinísticas no CI e no *blind test*, `ServicoAssistenteIA` (`src/business/servico_assistente_ia.py`) define apenas o protocolo `ClienteRAG`. Os testes em `tests/integration/test_servico_assistente_ia.py` usam `create_autospec(ClienteRAG)` e o *fake* `ClienteRAGSemEstado`.
+-- **Impacto:** A aplicação ainda não executa recuperação aumentada por geração (RAG) real sobre o acervo nem comunica com um modelo de linguagem externo (`LLM_API_KEY`) ou local (`LLM_LOCAL_URL`).
+-- **Como se paga:** Implementar um adaptador concreto de `ClienteRAG` na camada de persistência/infraestrutura que indexe os textos verificáveis do acervo, invoque o LLM configurado em `src/config.py`, aplique *guardrails* de citação de fontes e valide em testes de integração isolados.
+-- **Issue:** Sem issue (a criar no backlog pós-v1).
++- **Porquê:** Para evitar custos de API, dependências pesadas de inferência, respostas inventadas e falhas não determinísticas no CI e no *blind test*, o `ClienteRAGLocal` (`src/business/cliente_rag_local.py`, `#4`) faz a recuperação sobre `data/base_conhecimento.json` e devolve o excerto verificado tal como está, em vez de gerar texto com um LLM.
++- **Impacto:** A pesquisa compara palavras, não significados: perguntas com sinónimos que não estejam nas palavras-chave, muito longas ou noutra língua podem ficar sem resposta, e cada resposta usa um só excerto. A base cobre apenas as 6 obras de exemplo, os seus autores e a história do museu. As variáveis `LLM_API_KEY` e `LLM_LOCAL_URL` continuam sem uso.
++- **Como se paga:** Criar outra implementação do protocolo `ClienteRAG` que passe os excertos recuperados ao LLM configurado em `src/config.py`, com *timeout* compatível com o limite de 3 segundos, citação obrigatória da fonte e regresso ao `ClienteRAGLocal` em caso de falha; alargar a base com textos validados pelo museu.
++- **Issue:** `#4` (parte sem LLM); integração do LLM sem issue (a criar no backlog pós-v1).
+ 
+ ### DT-04 — SQLite local em vez de base de dados de servidor
+ - **Quadrante de Fowler:** Prudente e Deliberada
+diff --git a/scripts/carregar_conhecimento.py b/scripts/carregar_conhecimento.py
+new file mode 100644
+index 0000000..4c91a3e
+--- /dev/null
++++ b/scripts/carregar_conhecimento.py
+@@ -0,0 +1,48 @@
++"""Carrega a base de conhecimento do assistente (data/base_conhecimento.json) no SQLite.
++Correr a partir da raiz do projeto: python -m scripts.carregar_conhecimento
++"""
++
++import json
++import logging
++from pathlib import Path
++
++from src.business.modelos import ExcertoConhecimento, Fonte
++from src.logging_config import configurar_logging
++from src.persistence.base_dados import CAMINHO_BD, abrir_ligacao
++from src.persistence.conhecimento_repository import ConhecimentoRepositorySQLite
++
++CAMINHO_CONHECIMENTO = Path(__file__).resolve().parents[1] / "data" / "base_conhecimento.json"
++logger = logging.getLogger(__name__)
++
++
++def ler_excertos() -> list[ExcertoConhecimento]:
++    dados = json.loads(CAMINHO_CONHECIMENTO.read_text(encoding="utf-8"))
++    return [
++        ExcertoConhecimento(
++            id=item["id"],
++            obra_id=item["obra_id"],
++            autor=item["autor"],
++            palavras_chave=tuple(item["palavras_chave"]),
++            texto=item["texto"],
++            fonte=Fonte(item["fonte_titulo"], item["fonte_url"]),
++            pergunta_exemplo=item["pergunta_exemplo"],
++        )
++        for item in dados
++    ]
++
++
++def main() -> None:
++    configurar_logging()
++    excertos = ler_excertos()
++    ligacao = abrir_ligacao()
++    try:
++        repositorio = ConhecimentoRepositorySQLite(ligacao)
++        repositorio.criar_tabela()
++        repositorio.substituir_todos(excertos)
++    finally:
++        ligacao.close()
++    logger.info("%d excertos carregados em %s", len(excertos), CAMINHO_BD.name)
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/src/business/cliente_rag_local.py b/src/business/cliente_rag_local.py
+new file mode 100644
+index 0000000..1512401
+--- /dev/null
++++ b/src/business/cliente_rag_local.py
+@@ -0,0 +1,274 @@
++"""Cliente RAG local: procura na base de conhecimento e responde com o excerto encontrado.
++
++A resposta é o próprio texto verificado, sem LLM a gerar frases novas. Assim não há
++respostas inventadas (Carta de IA, compromisso 5) e cada resposta traz a sua fonte.
++"""
++
++import re
++import unicodedata
++from dataclasses import dataclass
++
++from src.business.modelos import (
++    ExcertoConhecimento,
++    Obra,
++    RespostaAssistente,
++    TipoResposta,
++)
++from src.business.servico_assistente_ia import Turno
++
++MAX_SUGESTOES = 3
++COBERTURA_MINIMA = 0.5
++PESO_PALAVRA_CHAVE = 2
++TAMANHO_RADICAL = 5
++
++MENSAGEM_FORA_DE_AMBITO = (
++    "Obrigado pela pergunta! Sou especialista apenas no acervo e na história do Museu "
++    "Nacional Soares dos Reis, por isso não consigo ajudar com esse tema. "
++    "Pode perguntar-me, por exemplo:"
++)
++MENSAGEM_OBRA_POR_IDENTIFICAR = (
++    "Sobre que obra do museu é a pergunta? Indique o título ou abra o ecrã da obra."
++)
++MENSAGEM_SEM_INFORMACAO = "Não sei responder com a informação disponível."
++
++
++class ObraDesconhecidaError(ValueError):
++    """Lançada quando o obra_id indicado não existe no acervo."""
++
++
++def normalizar(texto: str) -> str:
++    """Minúsculas, sem acentos nem pontuação: «Símbolos?» passa a «simbolos»."""
++    decomposto = unicodedata.normalize("NFKD", texto.casefold())
++    sem_acentos = "".join(letra for letra in decomposto if not unicodedata.combining(letra))
++    return " ".join(re.findall(r"[a-z0-9]+", sem_acentos))
++
++
++def radical(palavra: str) -> str:
++    """Aproxima palavras da mesma família: «símbolo» e «simboliza» dão «simbo»."""
++    return normalizar(palavra)[:TAMANHO_RADICAL].rstrip("s")
++
++
++def _radicais(palavras: str) -> frozenset[str]:
++    return frozenset(radical(palavra) for palavra in normalizar(palavras).split())
++
++
++# Palavras sem conteúdo para a pesquisa
++PALAVRAS_VAZIAS = frozenset(
++    "a o as os e ou um uma uns umas de do da dos das em no na nos nas ao aos por para com sem "
++    "que qual quais como se me te lhe nos isto isso este esta estes estas esse essa deste desta "
++    "deste desse dessa neste nesta nesse nessa ele ela seu sua seus suas foi e era ser sao sou "
++    "esta estao tem ter ha the sobre mais fala falar fale diz diga dizer conta contar conte "
++    "explica explicar explique pode podes gostava queria saber mim".split()
++)
++# Contam para escolher o excerto, mas não provam sozinhas que ele responde à pergunta
++INTERROGATIVAS = _radicais("quem quando onde porque")
++# Referências genéricas a uma obra: dizem que o tema é o acervo, não o que se quer saber
++REFERENCIAS_OBRA = _radicais(
++    "obra quadro pintura pintor pintou pintar escultura esculpiu estátua busto peça museu"
++)
++VOCABULARIO_ACERVO = REFERENCIAS_OBRA | _radicais(
++    "autor artista arte símbolo significado técnica material retrato exposição"
++)
++# Outras grafias dos títulos e dos autores do acervo (já normalizadas)
++VARIANTES = {
++    "museu nacional de soares dos reis": "museu",
++    "museu nacional soares dos reis": "museu",
++    "museu soares dos reis": "museu",
++    "auto retrato": "autorretrato",
++    "aurelia de sousa": "aurelia de souza",
++}
++
++
++@dataclass(frozen=True)
++class _ExcertoIndexado:
++    excerto: ExcertoConhecimento
++    chaves: frozenset[str]
++    texto: frozenset[str]
++
++    def pontuar(self, termos: set[str]) -> int:
++        return PESO_PALAVRA_CHAVE * len(termos & self.chaves) + len(termos & self.texto)
++
++
++@dataclass(frozen=True)
++class _Assunto:
++    """Aquilo de que a pergunta fala e o que sobra dela depois de tirar os nomes."""
++    candidatos: list[_ExcertoIndexado]
++    termos: set[str]
++    nomeado: bool
++
++
++def _contem(texto: str, expressao: str) -> bool:
++    return f" {expressao} " in f" {texto} "
++
++
++def _sem(texto: str, expressao: str) -> str:
++    return f" {texto} ".replace(f" {expressao} ", " ").strip()
++
++
++def _nomes_autor(autor: str) -> tuple[str, str]:
++    """Nome completo e apelido: «Henrique Pousão» também é só «Pousão»."""
++    completo = normalizar(autor)
++    return completo, completo.split(maxsplit=1)[-1].removeprefix("de ")
++
++
++class ClienteRAGLocal:
++    def __init__(self, obras: list[Obra], excertos: list[ExcertoConhecimento]):
++        self._autores = {obra.id: obra.autor for obra in obras}
++        self._titulos = {
++            obra.id: re.sub(r"^(o|a|os|as) ", "", normalizar(obra.titulo)) for obra in obras
++        }
++        self._indice = [
++            _ExcertoIndexado(
++                excerto,
++                chaves=frozenset(radical(chave) for chave in excerto.palavras_chave),
++                texto=_radicais(excerto.texto),
++            )
++            for excerto in excertos
++        ]
++
++    def consultar(
++        self, pergunta: str, historico: tuple[Turno, ...], obra_id: str | None = None
++    ) -> RespostaAssistente:
++        if obra_id is not None and obra_id not in self._titulos:
++            raise ObraDesconhecidaError("Obra desconhecida")
++
++        texto = self._preparar(pergunta)
++        assunto = self._identificar_assunto(texto, obra_id or self._obra_do_historico(historico))
++        fala_do_acervo = assunto.nomeado or bool(_radicais(texto) & VOCABULARIO_ACERVO)
++
++        if not assunto.candidatos and not assunto.nomeado:
++            return self._responder_sem_assunto(assunto.termos, fala_do_acervo)
++
++        excerto = self._recuperar(assunto, fala_do_acervo)
++        if excerto is not None:
++            return self._responder_com(excerto)
++        if fala_do_acervo:
++            return RespostaAssistente(
++                TipoResposta.SEM_INFORMACAO,
++                MENSAGEM_SEM_INFORMACAO,
++                sugestoes=self._sugerir(assunto.candidatos),
++            )
++        return self._recusar()
++
++    @staticmethod
++    def _preparar(pergunta: str) -> str:
++        texto = normalizar(pergunta)
++        for variante, forma in VARIANTES.items():
++            if _contem(texto, variante):
++                texto = f" {texto} ".replace(f" {variante} ", f" {forma} ").strip()
++        return texto
++
++    def _obra_nomeada(self, texto: str) -> str | None:
++        for obra_id, titulo in self._titulos.items():
++            if _contem(texto, titulo):
++                return obra_id
++        return None
++
++    def _obra_do_historico(self, historico: tuple[Turno, ...]) -> str | None:
++        # Permite «E quem a fez?» depois de uma pergunta que nomeou a obra
++        for pergunta, _resposta in reversed(historico):
++            obra_id = self._obra_nomeada(self._preparar(pergunta))
++            if obra_id is not None:
++                return obra_id
++        return None
++
++    def _identificar_assunto(self, texto: str, obra_contexto: str | None) -> _Assunto:
++        # O que a pergunta nomeia vale mais do que a obra aberta no ecrã ou no histórico
++        obra_id = self._obra_nomeada(texto)
++        if obra_id is not None:
++            resto = _sem(texto, self._titulos[obra_id])
++            for nome in _nomes_autor(self._autores[obra_id]):
++                resto = _sem(resto, nome)
++            return _Assunto(self._excertos_da_obra(obra_id), self._termos(resto), True)
++
++        for autor in dict.fromkeys(self._autores.values()):
++            for nome in _nomes_autor(autor):
++                if _contem(texto, nome):
++                    termos = self._termos(_sem(texto, nome))
++                    return _Assunto(self._excertos_do_autor(autor), termos, True)
++
++        if _contem(texto, "museu"):
++            do_museu = [
++                item for item in self._indice
++                if item.excerto.obra_id is None and item.excerto.autor is None
++            ]
++            return _Assunto(do_museu, self._termos(texto), True)
++
++        candidatos = [] if obra_contexto is None else self._excertos_da_obra(obra_contexto)
++        # Uma obra aberta sem excertos continua a ser um assunto identificado
++        nomeado = obra_contexto is not None and not candidatos
++        return _Assunto(candidatos, self._termos(texto), nomeado)
++
++    def _excertos_da_obra(self, obra_id: str) -> list[_ExcertoIndexado]:
++        autor = self._autores[obra_id]
++        return [item for item in self._indice if item.excerto.obra_id == obra_id] + [
++            item for item in self._indice if item.excerto.autor == autor
++        ]
++
++    def _excertos_do_autor(self, autor: str) -> list[_ExcertoIndexado]:
++        return [item for item in self._indice if item.excerto.autor == autor] + [
++            item for item in self._indice
++            if item.excerto.obra_id and self._autores.get(item.excerto.obra_id) == autor
++        ]
++
++    @staticmethod
++    def _termos(texto: str) -> set[str]:
++        palavras = [palavra for palavra in texto.split() if palavra not in PALAVRAS_VAZIAS]
++        return {radical(palavra) for palavra in palavras} - REFERENCIAS_OBRA
++
++    @staticmethod
++    def _recuperar(assunto: _Assunto, fala_do_acervo: bool) -> ExcertoConhecimento | None:
++        if not assunto.candidatos:
++            return None
++        if not assunto.termos:
++            # «Fala-me de O Desterrado»: serve a apresentação geral, que é o primeiro excerto
++            return assunto.candidatos[0].excerto if fala_do_acervo else None
++
++        melhor = max(assunto.candidatos, key=lambda item: item.pontuar(assunto.termos))
++        essenciais = (assunto.termos - INTERROGATIVAS) or assunto.termos
++        encontrados = essenciais & (melhor.chaves | melhor.texto)
++        # Se nada na pergunta aponta para o acervo, uma palavra em comum pode ser acaso
++        # («capital de Itália» no ecrã de uma paisagem italiana): exige-se tudo
++        minimo = COBERTURA_MINIMA if fala_do_acervo else 1
++        if len(encontrados) / len(essenciais) < minimo:
++            return None
++        return melhor.excerto
++
++    def _responder_sem_assunto(
++        self, termos: set[str], fala_do_acervo: bool
++    ) -> RespostaAssistente:
++        # Sem obra, autor ou museu na pergunta, só se responde quando todas as palavras
++        # são palavras-chave de um único excerto (ex.: «Quem é Caim?»)
++        essenciais = termos - INTERROGATIVAS
++        exatos = [item for item in self._indice if essenciais and essenciais <= item.chaves]
++        if len(exatos) == 1:
++            return self._responder_com(exatos[0].excerto)
++        if fala_do_acervo:
++            return RespostaAssistente(
++                TipoResposta.OBRA_POR_IDENTIFICAR,
++                MENSAGEM_OBRA_POR_IDENTIFICAR,
++                sugestoes=self._sugerir(),
++            )
++        return self._recusar()
++
++    @staticmethod
++    def _responder_com(excerto: ExcertoConhecimento) -> RespostaAssistente:
++        return RespostaAssistente(
++            TipoResposta.RESPONDIDA,
++            excerto.texto,
++            fontes=(excerto.fonte,),
++        )
++
++    def _recusar(self) -> RespostaAssistente:
++        return RespostaAssistente(
++            TipoResposta.FORA_DE_AMBITO, MENSAGEM_FORA_DE_AMBITO, sugestoes=self._sugerir()
++        )
++
++    def _sugerir(self, preferidos: list[_ExcertoIndexado] | None = None) -> tuple[str, ...]:
++        # Só perguntas da própria base: garante que as sugestões têm resposta
++        perguntas = [
++            item.excerto.pergunta_exemplo
++            for item in [*(preferidos or []), *self._indice]
++            if item.excerto.pergunta_exemplo
++        ]
++        return tuple(dict.fromkeys(perguntas))[:MAX_SUGESTOES]
+diff --git a/src/business/modelos.py b/src/business/modelos.py
+index c75ffb9..c919b37 100644
+--- a/src/business/modelos.py
++++ b/src/business/modelos.py
+@@ -4,6 +4,7 @@ Pertence à camada de negócio e não importa nada do FastAPI nem da base de dad
+ """
+ 
+ from dataclasses import dataclass
++from enum import Enum
+ 
+ # frozen=True
+ # torna a obra imutável: depois de criada, nenhuma camada lhe pode mudar os dados por engano
+@@ -23,3 +24,35 @@ class Roteiro:
+     tempo_solicitado: int
+     tempo_total_estimado: int
+     obras: tuple[Obra, ...]
++
++@dataclass(frozen=True)
++class Fonte:
++    titulo: str
++    url: str
++
++@dataclass(frozen=True)
++class ExcertoConhecimento:
++    """Texto verificado da base de conhecimento, sempre com a fonte de onde veio.
++
++    Com obra_id fala de uma obra; só com autor, de um artista; sem ambos, do museu.
++    """
++    id: str
++    obra_id: str | None
++    autor: str | None
++    palavras_chave: tuple[str, ...]
++    texto: str
++    fonte: Fonte
++    pergunta_exemplo: str = ""
++
++class TipoResposta(str, Enum):
++    RESPONDIDA = "respondida"
++    FORA_DE_AMBITO = "fora_de_ambito"
++    OBRA_POR_IDENTIFICAR = "obra_por_identificar"
++    SEM_INFORMACAO = "sem_informacao"
++
++@dataclass(frozen=True)
++class RespostaAssistente:
++    tipo: TipoResposta
++    texto: str
++    fontes: tuple[Fonte, ...] = ()
++    sugestoes: tuple[str, ...] = ()
+diff --git a/src/business/servico_assistente_ia.py b/src/business/servico_assistente_ia.py
+index b949094..cf4fa2b 100644
+--- a/src/business/servico_assistente_ia.py
++++ b/src/business/servico_assistente_ia.py
+@@ -1,35 +1,57 @@
+ from collections import deque
++from threading import Lock
+ from typing import Protocol
+ from uuid import UUID
+ 
++from src.business.modelos import RespostaAssistente
++
+ Turno = tuple[str, str]
+ MAX_TROCAS_HISTORICO = 10
++MAX_SESSOES = 1000
+ 
+ 
+ class ClienteRAG(Protocol):
+-    def consultar(self, pergunta: str, historico: tuple[Turno, ...]) -> str:
++    def consultar(
++        self, pergunta: str, historico: tuple[Turno, ...], obra_id: str | None = None
++    ) -> RespostaAssistente:
+         ...
+ 
+ 
+ class ServicoAssistenteIA:
+-    def __init__(self, cliente_rag: ClienteRAG):
++    def __init__(self, cliente_rag: ClienteRAG, max_sessoes: int = MAX_SESSOES):
+         self.cliente_rag = cliente_rag
++        self._max_sessoes = max_sessoes
+         self._historicos: dict[UUID, deque[Turno]] = {}
++        # O FastAPI atende pedidos em várias threads e todas partilham este serviço
++        self._lock = Lock()
+ 
+-    def obter_informacao(self, sessao_id: UUID, pergunta: str) -> str:
++    def obter_informacao(
++        self, sessao_id: UUID, pergunta: str, obra_id: str | None = None
++    ) -> RespostaAssistente:
+         self._validar_sessao(sessao_id)
+-        historico = self._historicos.get(sessao_id)
+-        if historico is None:
+-            historico = deque(maxlen=MAX_TROCAS_HISTORICO)
++        with self._lock:
++            historico = tuple(self._historicos.get(sessao_id, ()))
+ 
+-        resposta = self.cliente_rag.consultar(pergunta, tuple(historico))
+-        historico.append((pergunta, resposta))
+-        self._historicos[sessao_id] = historico
++        resposta = self.cliente_rag.consultar(pergunta, historico, obra_id)
++        self._guardar_troca(sessao_id, (pergunta, resposta.texto))
+         return resposta
+ 
+     def fechar_sessao(self, sessao_id: UUID) -> None:
+         self._validar_sessao(sessao_id)
+-        self._historicos.pop(sessao_id, None)
++        with self._lock:
++            self._historicos.pop(sessao_id, None)
++
++    def _guardar_troca(self, sessao_id: UUID, troca: Turno) -> None:
++        with self._lock:
++            # Tirar e voltar a pôr deixa a sessão usada há menos tempo no fim do dicionário
++            historico = self._historicos.pop(sessao_id, None)
++            if historico is None:
++                historico = deque(maxlen=MAX_TROCAS_HISTORICO)
++            historico.append(troca)
++            self._historicos[sessao_id] = historico
++            # Quem sai do museu sem fechar a sessão não pode ocupar memória para sempre
++            if len(self._historicos) > self._max_sessoes:
++                del self._historicos[next(iter(self._historicos))]
+ 
+     @staticmethod
+     def _validar_sessao(sessao_id: UUID) -> None:
+diff --git a/src/main.py b/src/main.py
+index 31a95b0..a285110 100644
+--- a/src/main.py
++++ b/src/main.py
+@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
+ 
+ from src.presentation.rate_limit import exigir_limite_pedidos
+ from src.logging_config import configurar_logging, gerar_correlation_id
+-from src.presentation import desafios_api, obras_api, roteiros_api
++from src.presentation import assistente_api, desafios_api, obras_api, roteiros_api
+ 
+ configurar_logging()
+ logger = logging.getLogger(__name__)
+@@ -17,6 +17,7 @@ app = FastAPI(title="App MNSR Digital")
+ app.include_router(obras_api.router,dependencies=[Depends(exigir_limite_pedidos)])
+ app.include_router(roteiros_api.router,dependencies=[Depends(exigir_limite_pedidos)])
+ app.include_router(desafios_api.router,dependencies=[Depends(exigir_limite_pedidos)])
++app.include_router(assistente_api.router,dependencies=[Depends(exigir_limite_pedidos)])
+ 
+ def _validar_uuid(valor: str | None) -> str | None:
+     if not valor:
+diff --git a/src/persistence/conhecimento_repository.py b/src/persistence/conhecimento_repository.py
+new file mode 100644
+index 0000000..d0f2e65
+--- /dev/null
++++ b/src/persistence/conhecimento_repository.py
+@@ -0,0 +1,72 @@
++"""Repositório da base de conhecimento do assistente em SQLite."""
++
++import json
++import sqlite3
++
++from src.business.modelos import ExcertoConhecimento, Fonte
++
++SQL_CRIAR_TABELA = """
++CREATE TABLE IF NOT EXISTS conhecimento (
++    posicao INTEGER PRIMARY KEY,
++    id TEXT NOT NULL UNIQUE,
++    obra_id TEXT,
++    autor TEXT,
++    palavras_chave TEXT NOT NULL,
++    texto TEXT NOT NULL,
++    fonte_titulo TEXT NOT NULL,
++    fonte_url TEXT NOT NULL,
++    pergunta_exemplo TEXT NOT NULL DEFAULT ''
++)
++"""
++
++
++class ConhecimentoRepositorySQLite:
++    def __init__(self, ligacao: sqlite3.Connection):
++        self._ligacao = ligacao
++
++    def criar_tabela(self) -> None:
++        self._ligacao.execute(SQL_CRIAR_TABELA)
++
++    def substituir_todos(self, excertos: list[ExcertoConhecimento]) -> None:
++        # Apaga e volta a gravar numa só transação: um excerto retirado do JSON
++        # por estar errado não pode continuar a ser usado nas respostas
++        with self._ligacao:
++            self._ligacao.execute("DELETE FROM conhecimento")
++            self._ligacao.executemany(
++                "INSERT INTO conhecimento VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
++                [
++                    (
++                        posicao,
++                        excerto.id,
++                        excerto.obra_id,
++                        excerto.autor,
++                        json.dumps(excerto.palavras_chave, ensure_ascii=False),
++                        excerto.texto,
++                        excerto.fonte.titulo,
++                        excerto.fonte.url,
++                        excerto.pergunta_exemplo,
++                    )
++                    for posicao, excerto in enumerate(excertos)
++                ],
++            )
++
++    def listar_todos(self) -> list[ExcertoConhecimento]:
++        linhas = self._ligacao.execute(
++            "SELECT id, obra_id, autor, palavras_chave, texto, fonte_titulo, fonte_url, "
++            "pergunta_exemplo FROM conhecimento ORDER BY posicao"
++        ).fetchall()
++        return [
++            ExcertoConhecimento(
++                id=excerto_id,
++                obra_id=obra_id,
++                autor=autor,
++                palavras_chave=tuple(json.loads(palavras_chave)),
++                texto=texto,
++                fonte=Fonte(fonte_titulo, fonte_url),
++                pergunta_exemplo=pergunta_exemplo,
++            )
++            for (
++                excerto_id, obra_id, autor, palavras_chave, texto,
++                fonte_titulo, fonte_url, pergunta_exemplo,
++            ) in linhas
++        ]
+diff --git a/src/presentation/assistente_api.py b/src/presentation/assistente_api.py
+new file mode 100644
+index 0000000..00fd986
+--- /dev/null
++++ b/src/presentation/assistente_api.py
+@@ -0,0 +1,68 @@
++"""Rotas REST do assistente virtual (US-03)"""
++
++import logging
++from typing import Annotated
++
++from fastapi import APIRouter, Depends, HTTPException
++from pydantic import UUID4, BaseModel, ConfigDict, StringConstraints
++
++from src.business.cliente_rag_local import ObraDesconhecidaError
++from src.business.modelos import TipoResposta
++from src.business.servico_assistente_ia import ServicoAssistenteIA
++from src.presentation.dependencias import obter_servico_assistente
++
++MAX_TAMANHO_PERGUNTA = 500
++
++logger = logging.getLogger(__name__)
++router = APIRouter(prefix="/api/assistente", tags=["assistente"])
++
++
++class PedidoPergunta(BaseModel):
++    model_config = ConfigDict(extra="forbid")
++
++    sessao_id: UUID4
++    pergunta: Annotated[
++        str,
++        StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_TAMANHO_PERGUNTA),
++    ]
++    # Vai preenchido quando a pergunta é feita no ecrã de detalhe de uma obra
++    obra_id: str | None = None
++
++
++class FonteResposta(BaseModel):
++    model_config = ConfigDict(from_attributes=True)
++
++    titulo: str
++    url: str
++
++
++class PerguntaResposta(BaseModel):
++    model_config = ConfigDict(from_attributes=True)
++
++    tipo: TipoResposta
++    texto: str
++    fontes: list[FonteResposta]
++    sugestoes: list[str]
++
++
++@router.post("/perguntas", response_model=PerguntaResposta)
++def perguntar(
++    pedido: PedidoPergunta,
++    servico: ServicoAssistenteIA = Depends(obter_servico_assistente),
++) -> PerguntaResposta:
++    try:
++        resposta = servico.obter_informacao(pedido.sessao_id, pedido.pergunta, pedido.obra_id)
++    except ObraDesconhecidaError as erro:
++        raise HTTPException(status_code=404, detail=str(erro)) from erro
++
++    # A pergunta não vai para os logs: o visitante pode escrever nela dados pessoais (RNF-03)
++    logger.info("Pergunta ao assistente: %s", resposta.tipo.value)
++    return PerguntaResposta.model_validate(resposta)
++
++
++@router.delete("/sessoes/{sessao_id}", status_code=204)
++def fechar_sessao(
++    sessao_id: UUID4,
++    servico: ServicoAssistenteIA = Depends(obter_servico_assistente),
++) -> None:
++    servico.fechar_sessao(sessao_id)
+diff --git a/src/presentation/dependencias.py b/src/presentation/dependencias.py
+index 2cb0d5c..4575103 100644
+--- a/src/presentation/dependencias.py
++++ b/src/presentation/dependencias.py
+@@ -1,10 +1,14 @@
+ """Liga as camadas: cria o serviço do acervo com o repositório real."""
+ 
+ from collections.abc import Iterator
++from functools import lru_cache
+ 
+ from src.business.acervo import ServicoAcervo
++from src.business.cliente_rag_local import ClienteRAGLocal
+ from src.business.roteiros import ServicoRoteiros
++from src.business.servico_assistente_ia import ServicoAssistenteIA
+ from src.persistence.base_dados import abrir_ligacao
++from src.persistence.conhecimento_repository import ConhecimentoRepositorySQLite
+ from src.persistence.obra_repository import ObraRepositorySQLite
+ from src.business.caca_tesouro import ValidadorQRCode
+ from src.persistence.caca_tesouro_repository import CacaTesouroRepositorySQLite
+@@ -35,3 +39,20 @@ def obter_validador_qr_code() -> Iterator[ValidadorQRCode]:
+         yield ValidadorQRCode(CacaTesouroRepositorySQLite(ligacao))
+     finally:
+         ligacao.close()
++
++
++@lru_cache(maxsize=1)
++def obter_servico_assistente() -> ServicoAssistenteIA:
++    # Ao contrário dos outros, é um só para a app inteira: guarda o histórico das sessões
++    # e o índice de pesquisa em memória. Se a leitura falhar, nada fica em cache e o
++    # pedido seguinte volta a tentar
++    ligacao = abrir_ligacao()
++    try:
++        return ServicoAssistenteIA(
++            ClienteRAGLocal(
++                obras=ObraRepositorySQLite(ligacao).listar_todas(),
++                excertos=ConhecimentoRepositorySQLite(ligacao).listar_todos(),
++            )
++        )
++    finally:
++        ligacao.close()
+diff --git a/tests/e2e/test_assistente_api.py b/tests/e2e/test_assistente_api.py
+new file mode 100644
+index 0000000..96a2560
+--- /dev/null
++++ b/tests/e2e/test_assistente_api.py
+@@ -0,0 +1,126 @@
++"""Testes end-to-end do assistente virtual (US-03, issue #4), com SQLite num ficheiro temporário."""
++
++import json
++import logging
++import sqlite3
++import time
++from pathlib import Path
++from uuid import uuid4
++
++import pytest
++from fastapi.testclient import TestClient
++
++from scripts.carregar_conhecimento import ler_excertos
++from src.business.modelos import Obra
++from src.main import app
++from src.persistence.conhecimento_repository import ConhecimentoRepositorySQLite
++from src.persistence.obra_repository import ObraRepositorySQLite
++from src.presentation import dependencias
++from src.presentation.rate_limit import limitador_global
++
++URL = "/api/assistente/perguntas"
++CAMINHO_ACERVO = Path(__file__).resolve().parents[2] / "data" / "acervo.json"
++
++
++@pytest.fixture(name="base_dados")
++def fixture_base_dados(tmp_path, monkeypatch):
++    caminho = tmp_path / "teste.sqlite3"
++    monkeypatch.setattr(dependencias, "abrir_ligacao", lambda: sqlite3.connect(caminho))
++    dependencias.obter_servico_assistente.cache_clear()
++    limitador_global.limpar()
++    yield caminho
++    dependencias.obter_servico_assistente.cache_clear()
++    limitador_global.limpar()
++
++
++@pytest.fixture(name="cliente")
++def fixture_cliente(base_dados):
++    ligacao = sqlite3.connect(base_dados)
++    obras = ObraRepositorySQLite(ligacao)
++    obras.criar_tabela()
++    obras.guardar_todas(
++        [Obra(**dados) for dados in json.loads(CAMINHO_ACERVO.read_text(encoding="utf-8"))]
++    )
++    conhecimento = ConhecimentoRepositorySQLite(ligacao)
++    conhecimento.criar_tabela()
++    conhecimento.substituir_todos(ler_excertos())
++    ligacao.close()
++    return TestClient(app)
++
++
++def perguntar(cliente, pergunta, sessao_id=None, **extra):
++    pedido = {"sessao_id": str(sessao_id or uuid4()), "pergunta": pergunta, **extra}
++    return cliente.post(URL, json=pedido)
++
++
++def test_cenario_1_resposta_fundamentada_com_fonte_em_menos_de_3_segundos(cliente):
++    # DADO QUE o visitante está no ecrã de detalhe de uma obra
++    obra_id = "autorretrato-aurelia-de-souza"
++
++    # QUANDO envia uma pergunta em linguagem natural
++    inicio = time.perf_counter()
++    resposta = perguntar(
++        cliente, "Qual o significado dos símbolos neste quadro?", obra_id=obra_id
++    )
++    duracao = time.perf_counter() - inicio
++
++    # ENTÃO recebe uma resposta da base de conhecimento em menos de 3,0 segundos
++    assert resposta.status_code == 200
++    assert duracao < 3.0
++    corpo = resposta.json()
++    assert corpo["tipo"] == "respondida"
++    assert corpo["texto"] in {item.texto for item in ler_excertos() if item.obra_id == obra_id}
++    # E pelo menos 1 fonte da obra consultada
++    assert len(corpo["fontes"]) >= 1
++    assert "Autorretrato" in corpo["fontes"][0]["titulo"]
++    assert corpo["fontes"][0]["url"].startswith("https://museusoaresdosreis.gov.pt/")
++
++
++def test_cenario_2_pergunta_fora_do_ambito_recusa_e_sugere_perguntas(cliente):
++    # QUANDO o visitante pergunta algo sem relação com o museu
++    corpo = perguntar(cliente, "Qual a receita de bacalhau?").json()
++
++    # ENTÃO a app informa que é especialista apenas no acervo
++    assert corpo["tipo"] == "fora_de_ambito"
++    assert "especialista apenas no acervo" in corpo["texto"]
++    # E sugere 2 ou 3 perguntas, que têm mesmo resposta
++    assert 2 <= len(corpo["sugestoes"]) <= 3
++    for sugestao in corpo["sugestoes"]:
++        assert perguntar(cliente, sugestao).json()["tipo"] == "respondida"
++
++
++def test_conversa_guarda_contexto_ate_a_sessao_ser_fechada(cliente):
++    sessao_id = uuid4()
++    perguntar(cliente, "O que simboliza a Infância de Caim?", sessao_id)
++
++    assert "Teixeira Lopes" in perguntar(cliente, "E quem a fez?", sessao_id).json()["texto"]
++
++    assert cliente.delete(f"/api/assistente/sessoes/{sessao_id}").status_code == 204
++    assert perguntar(cliente, "E quem a fez?", sessao_id).json()["tipo"] == "fora_de_ambito"
++
++
++def test_obra_inexistente_devolve_404(cliente):
++    assert perguntar(cliente, "Quem fez esta obra?", obra_id="nao-existe").status_code == 404
++
++
++@pytest.mark.parametrize(
++    "alteracao",
++    [{"pergunta": "   "}, {"pergunta": "x" * 501}, {"sessao_id": "ana@example.com"}, {"nome": "Ana"}],
++)
++def test_pedido_mal_formado_devolve_422(cliente, alteracao):
++    pedido = {"sessao_id": str(uuid4()), "pergunta": "Quem fez O Desterrado?", **alteracao}
++
++    assert cliente.post(URL, json=pedido).status_code == 422
++
++
++def test_pergunta_nao_aparece_nos_logs(cliente, caplog):
++    with caplog.at_level(logging.DEBUG):
++        perguntar(cliente, "Chamo-me Ana Exemplo, quem fez O Desterrado?")
++
++    assert "Pergunta ao assistente:" in caplog.text
++    assert "Ana Exemplo" not in caplog.text
++
++
++@pytest.mark.usefixtures("base_dados")
++def test_sem_base_de_dados_carregada_devolve_503():
++    assert perguntar(TestClient(app), "Quem fez O Desterrado?").status_code == 503
+diff --git a/tests/e2e/test_rate_limit_api.py b/tests/e2e/test_rate_limit_api.py
+index ae40b69..2f49e5d 100644
+--- a/tests/e2e/test_rate_limit_api.py
++++ b/tests/e2e/test_rate_limit_api.py
+@@ -35,6 +35,7 @@ def fixture_client_mocked():
+         ("GET", "/api/obras", None),
+         ("POST", "/api/roteiros", {"tempo": 30}),
+         ("POST", "/api/desafios/validar", {}),
++        ("POST", "/api/assistente/perguntas", {}),
+     ],
+ )
+ def test_rotas_devolvem_429_com_retry_after_e_ignoram_x_forwarded_for(
+diff --git a/tests/integration/test_conhecimento_repository.py b/tests/integration/test_conhecimento_repository.py
+new file mode 100644
+index 0000000..9fcbc8b
+--- /dev/null
++++ b/tests/integration/test_conhecimento_repository.py
+@@ -0,0 +1,53 @@
++import sqlite3
++
++import pytest
++
++from scripts import carregar_conhecimento
++from src.business.modelos import ExcertoConhecimento, Fonte
++from src.persistence.conhecimento_repository import ConhecimentoRepositorySQLite
++
++
++def criar_excerto(excerto_id, obra_id=None):
++    return ExcertoConhecimento(
++        excerto_id, obra_id, None, ("símbolo", "cor"), "Texto", Fonte("Ficha", "https://a.pt"), "?"
++    )
++
++
++@pytest.fixture(name="repositorio")
++def fixture_repositorio():
++    ligacao = sqlite3.connect(":memory:")
++    repositorio = ConhecimentoRepositorySQLite(ligacao)
++    repositorio.criar_tabela()
++    yield repositorio
++    ligacao.close()
++
++
++def test_guarda_e_devolve_os_excertos_pela_mesma_ordem(repositorio):
++    excertos = [criar_excerto("z", "desterrado"), criar_excerto("a")]
++
++    repositorio.substituir_todos(excertos)
++
++    assert repositorio.listar_todos() == excertos
++
++
++def test_excerto_retirado_do_ficheiro_deixa_de_existir(repositorio):
++    repositorio.substituir_todos([criar_excerto("errado"), criar_excerto("certo")])
++
++    repositorio.substituir_todos([criar_excerto("certo")])
++
++    assert [item.id for item in repositorio.listar_todos()] == ["certo"]
++
++
++def test_script_carrega_o_ficheiro_e_pode_repetir_se(tmp_path, monkeypatch):
++    caminho = tmp_path / "teste.sqlite3"
++    monkeypatch.setattr(carregar_conhecimento, "abrir_ligacao", lambda: sqlite3.connect(caminho))
++
++    carregar_conhecimento.main()
++    carregar_conhecimento.main()
++
++    ligacao = sqlite3.connect(caminho)
++    try:
++        guardados = ConhecimentoRepositorySQLite(ligacao).listar_todos()
++    finally:
++        ligacao.close()
++    assert guardados == carregar_conhecimento.ler_excertos()
+diff --git a/tests/integration/test_servico_assistente_ia.py b/tests/integration/test_servico_assistente_ia.py
+index e3724c9..3792de0 100644
+--- a/tests/integration/test_servico_assistente_ia.py
++++ b/tests/integration/test_servico_assistente_ia.py
+@@ -5,14 +5,19 @@ from unittest.mock import create_autospec
+ 
+ import pytest
+ 
++from src.business.modelos import RespostaAssistente, TipoResposta
+ from src.business.servico_assistente_ia import ServicoAssistenteIA, ClienteRAG
+ 
+ 
++def criar_resposta(texto):
++    return RespostaAssistente(TipoResposta.RESPONDIDA, texto)
++
++
+ def test_consultar_obra_com_mock():
+     # Configuração do Mock
+     cliente_rag_mock= create_autospec(ClienteRAG)
+     resposta_esperada= 'Escultura em mármore de António Soares dos Reis (1872).'
+-    cliente_rag_mock.consultar.return_value = resposta_esperada
++    cliente_rag_mock.consultar.return_value = criar_resposta(resposta_esperada)
+ 
+     # Injetar o Mock no serviço
+     servico = ServicoAssistenteIA(cliente_rag=cliente_rag_mock)
+@@ -20,16 +25,16 @@ def test_consultar_obra_com_mock():
+     resposta = servico.obter_informacao(sessao_id, 'O Desterro')
+ 
+     # Verificar se o Mock foi usado corretamente
+-    cliente_rag_mock.consultar.assert_called_once_with('O Desterro', ())
+-    assert resposta == 'Escultura em mármore de António Soares dos Reis (1872).'
++    cliente_rag_mock.consultar.assert_called_once_with('O Desterro', (), None)
++    assert resposta.texto == 'Escultura em mármore de António Soares dos Reis (1872).'
+ 
+ 
+ def test_fechar_sessao_apaga_historico_antes_da_consulta_seguinte():
+     cliente_rag_mock = create_autospec(ClienteRAG)
+     cliente_rag_mock.consultar.side_effect = [
+-        "Resposta 1",
+-        "Resposta 2",
+-        "Resposta após fechar",
++        criar_resposta("Resposta 1"),
++        criar_resposta("Resposta 2"),
++        criar_resposta("Resposta após fechar"),
+     ]
+     servico = ServicoAssistenteIA(cliente_rag=cliente_rag_mock)
+     sessao_id = uuid4()
+@@ -49,9 +54,9 @@ def test_fechar_sessao_apaga_historico_antes_da_consulta_seguinte():
+ def test_historico_isolado_por_sessao_anonima():
+     cliente_rag_mock = create_autospec(ClienteRAG)
+     cliente_rag_mock.consultar.side_effect = [
+-        "Resposta A",
+-        "Resposta B",
+-        "Resposta A2",
++        criar_resposta("Resposta A"),
++        criar_resposta("Resposta B"),
++        criar_resposta("Resposta A2"),
+     ]
+     servico = ServicoAssistenteIA(cliente_rag=cliente_rag_mock)
+     sessao_a = uuid4()
+@@ -76,7 +81,9 @@ def test_sessao_recusa_identificadores_que_nao_sejam_uuid_v4():
+ 
+ def test_historico_tem_no_maximo_dez_trocas():
+     cliente_rag_mock = create_autospec(ClienteRAG)
+-    cliente_rag_mock.consultar.side_effect = lambda pergunta, historico: f"Resposta {pergunta}"
++    cliente_rag_mock.consultar.side_effect = lambda pergunta, historico, obra_id: (
++        criar_resposta(f"Resposta {pergunta}")
++    )
+     servico = ServicoAssistenteIA(cliente_rag=cliente_rag_mock)
+     sessao_id = uuid4()
+ 
+@@ -91,8 +98,8 @@ def test_historico_tem_no_maximo_dez_trocas():
+ 
+ def test_fechar_sessao_liberta_memoria_do_historico():
+     class ClienteRAGSemEstado:
+-        def consultar(self, pergunta, historico=()):
+-            return f"Resposta a {pergunta} ({len(historico)} trocas)"
++        def consultar(self, pergunta, historico=(), obra_id=None):
++            return criar_resposta(f"Resposta a {pergunta} ({len(historico)} trocas)")
+ 
+     servico = ServicoAssistenteIA(cliente_rag=ClienteRAGSemEstado())
+     sessao_id = uuid4()
+@@ -110,3 +117,19 @@ def test_fechar_sessao_liberta_memoria_do_historico():
+         tracemalloc.stop()
+ 
+     assert memoria_antes - memoria_depois > 1_000_000
++
++
++def test_sessao_mais_antiga_sai_quando_se_atinge_o_maximo():
++    cliente_rag_mock = create_autospec(ClienteRAG)
++    cliente_rag_mock.consultar.return_value = criar_resposta("Resposta")
++    servico = ServicoAssistenteIA(cliente_rag=cliente_rag_mock, max_sessoes=2)
++    antiga, recente, nova = uuid4(), uuid4(), uuid4()
++
++    servico.obter_informacao(antiga, "Pergunta")
++    servico.obter_informacao(recente, "Pergunta")
++    servico.obter_informacao(nova, "Pergunta")
++
++    servico.obter_informacao(recente, "Outra")
++    assert cliente_rag_mock.consultar.call_args.args[1] == (("Pergunta", "Resposta"),)
++    servico.obter_informacao(antiga, "Outra")
++    assert cliente_rag_mock.consultar.call_args.args[1] == ()
+diff --git a/tests/unit/test_cliente_rag_local.py b/tests/unit/test_cliente_rag_local.py
+new file mode 100644
+index 0000000..4507022
+--- /dev/null
++++ b/tests/unit/test_cliente_rag_local.py
+@@ -0,0 +1,124 @@
++"""Testes do cliente RAG local com a base de conhecimento real de data/."""
++
++import json
++from pathlib import Path
++
++import pytest
++
++from scripts.carregar_conhecimento import ler_excertos
++from src.business.cliente_rag_local import ClienteRAGLocal, ObraDesconhecidaError
++from src.business.modelos import Obra, TipoResposta
++
++CAMINHO_ACERVO = Path(__file__).resolve().parents[2] / "data" / "acervo.json"
++AUTORRETRATO = "autorretrato-aurelia-de-souza"
++CAPRI = "casas-brancas-de-capri"
++EXCERTOS = ler_excertos()
++OBRAS = [Obra(**dados) for dados in json.loads(CAMINHO_ACERVO.read_text(encoding="utf-8"))]
++
++
++@pytest.fixture(name="cliente")
++def fixture_cliente():
++    return ClienteRAGLocal(OBRAS, EXCERTOS)
++
++
++def id_do_excerto(resposta):
++    return next((item.id for item in EXCERTOS if item.texto == resposta.texto), None)
++
++
++@pytest.mark.parametrize(
++    ("pergunta", "obra_id", "esperado"),
++    [
++        ("Qual o significado dos símbolos neste quadro?", AUTORRETRATO, "autorretrato-significado"),
++        ("Porque tem um casaco vermelho?", AUTORRETRATO, "autorretrato-composicao"),
++        ("Quem fez O Desterrado?", None, "desterrado-geral"),
++        ("Fala-me de O Desterrado", None, "desterrado-geral"),
++        ("Em que ano foi pintado o auto-retrato da Aurélia de Sousa?", None, "autorretrato-geral"),
++        ("Quem é Caim?", None, "caim-significado"),
++        ("Quando nasceu Henrique Pousão?", None, "autor-pousao"),
++        ("Onde nasceu o autor desta obra?", CAPRI, "autor-pousao"),
++        ("Quando foi fundado o Museu Nacional Soares dos Reis?", None, "museu-historia"),
++        ("Onde fica o museu?", None, "museu-edificio"),
++        # O que a pergunta nomeia vale mais do que a obra aberta no ecrã
++        ("Quem foi a modelo de Flor Agreste?", AUTORRETRATO, "flor-modelo"),
++    ],
++)
++def test_pergunta_sobre_o_acervo_tem_resposta_com_fonte(cliente, pergunta, obra_id, esperado):
++    resposta = cliente.consultar(pergunta, (), obra_id)
++
++    assert resposta.tipo is TipoResposta.RESPONDIDA
++    assert id_do_excerto(resposta) == esperado
++    assert len(resposta.fontes) >= 1
++
++
++@pytest.mark.parametrize(
++    ("pergunta", "obra_id"),
++    [
++        ("Qual a receita de bacalhau?", None),
++        ("Qual a receita de bacalhau?", AUTORRETRATO),
++        ("Quem é o presidente?", AUTORRETRATO),
++        ("Qual é a capital de Itália?", None),
++        ("Qual é a capital de Itália?", CAPRI),
++        ("???", None),
++    ],
++)
++def test_pergunta_fora_do_ambito_e_recusada_com_sugestoes(cliente, pergunta, obra_id):
++    resposta = cliente.consultar(pergunta, (), obra_id)
++
++    assert resposta.tipo is TipoResposta.FORA_DE_AMBITO
++    assert "especialista apenas no acervo" in resposta.texto
++    assert 2 <= len(resposta.sugestoes) <= 3
++    assert resposta.fontes == ()
++
++
++def test_todas_as_perguntas_de_exemplo_tem_a_resposta_certa(cliente):
++    exemplos = [item for item in EXCERTOS if item.pergunta_exemplo]
++
++    assert {item.obra_id for item in exemplos} == {obra.id for obra in OBRAS}
++    for item in exemplos:
++        assert id_do_excerto(cliente.consultar(item.pergunta_exemplo, ())) == item.id
++
++
++def test_sem_informacao_diz_que_nao_sabe_e_sugere_primeiro_a_mesma_obra(cliente):
++    resposta = cliente.consultar("Quanto pesa a escultura Flor Agreste?", ())
++
++    assert resposta.tipo is TipoResposta.SEM_INFORMACAO
++    assert resposta.texto == "Não sei responder com a informação disponível."
++    assert resposta.fontes == ()
++    assert "Flor Agreste" in resposta.sugestoes[0]
++
++
++def test_obra_sem_excertos_nao_inventa_resposta():
++    cliente = ClienteRAGLocal([Obra("nova", "Obra Nova", "Autor Novo", "S9")], EXCERTOS)
++
++    resposta = cliente.consultar("Qual o significado desta obra?", (), "nova")
++
++    assert resposta.tipo is TipoResposta.SEM_INFORMACAO
++
++
++def test_pergunta_sem_obra_pede_para_a_identificar(cliente):
++    resposta = cliente.consultar("Qual o significado dos símbolos neste quadro?", ())
++
++    assert resposta.tipo is TipoResposta.OBRA_POR_IDENTIFICAR
++
++
++def test_historico_da_o_contexto_da_pergunta_seguinte(cliente):
++    historico = (("O que simboliza a Infância de Caim?", "..."),)
++
++    resposta = cliente.consultar("E quem a fez?", historico)
++
++    assert id_do_excerto(resposta) == "caim-geral"
++
++
++def test_obra_desconhecida_e_recusada(cliente):
++    with pytest.raises(ObraDesconhecidaError):
++        cliente.consultar("Quem fez esta obra?", (), "nao-existe")
++
++
++def test_base_de_conhecimento_esta_ligada_ao_acervo_e_tem_fontes_oficiais():
++    ids = {obra.id for obra in OBRAS}
++    autores = {obra.autor for obra in OBRAS}
++    for item in EXCERTOS:
++        assert item.obra_id is None or item.obra_id in ids
++        assert item.autor is None or item.autor in autores
++        assert item.fonte.titulo
++        assert item.fonte.url.startswith("https://museusoaresdosreis.gov.pt/")
